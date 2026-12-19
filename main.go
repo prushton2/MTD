@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/signal"
 	"sync"
@@ -11,20 +12,29 @@ import (
 var wg sync.WaitGroup
 
 func main() {
-	ch := make(chan int, 64) // buffered; make(chan T) for unbuffered (rendezvous)
-	ch <- discord.A
+	to_discord := make(chan int, 64)    // buffered; make(chan T) for unbuffered (rendezvous)
+	fr_discord := make(chan string, 64) // buffered; make(chan T) for unbuffered (rendezvous)
 
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		discord.Init_thread(ch)
+		discord.Init_thread(to_discord, fr_discord)
 	}()
 
 	sigch := make(chan os.Signal, 1)
 	signal.Notify(sigch, os.Interrupt)
-	<-sigch
 
-	ch <- discord.Kill
+loop:
+	for {
+		select {
+		case v := <-fr_discord:
+			fmt.Println(v)
+		case <-sigch:
+			break loop
+		}
+	}
+
+	to_discord <- discord.Kill
 
 	wg.Wait()
 }

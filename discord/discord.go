@@ -14,7 +14,7 @@ const (
 	Kill
 )
 
-func Init_thread(ch chan int) {
+func Init_thread(to_discord chan int, fr_discord chan string) {
 	if err := godotenv.Load(); err != nil {
 		log.Fatal("Error loading .env file")
 	}
@@ -23,8 +23,10 @@ func Init_thread(ch chan int) {
 	if err != nil {
 		fmt.Println(err)
 	}
+
 	discord.AddHandler(func(s *discordgo.Session, m *discordgo.MessageCreate) {
-		fmt.Println(m.Message.Poll)
+		// fmt.Println(m.Content)
+		fr_discord <- m.Content
 	})
 
 	discord.Identify.Intents |= discordgo.IntentMessageContent
@@ -35,19 +37,18 @@ func Init_thread(ch chan int) {
 	}
 	fmt.Println("Connected")
 
+loop:
 	for {
-		for v := range ch {
-			fmt.Println(v)
-
+		for v := range to_discord {
 			if v == Kill {
-				err = discord.Close()
-				if err != nil {
-					log.Printf("could not close session gracefully: %s", err)
-				}
-				fmt.Println("Disconnected")
-				return
+				break loop
 			}
 		}
 	}
 
+	err = discord.Close()
+	if err != nil {
+		log.Printf("could not close session gracefully: %s", err)
+	}
+	fmt.Println("Disconnected")
 }
