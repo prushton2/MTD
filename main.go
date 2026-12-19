@@ -1,34 +1,30 @@
 package main
 
 import (
-	"fmt"
-	"log"
 	"os"
 	"os/signal"
+	"sync"
 
-	"github.com/bwmarrin/discordgo"
+	"prushton.com/mtd/discord"
 )
 
-func main() {
-	discord, err := discordgo.New("Bot " + "")
-	if err != nil {
-		fmt.Println(err)
-	}
-	discord.AddHandler(func(s *discordgo.Session, m *discordgo.MessageCreate) {
-		fmt.Println(m)
-	})
+var wg sync.WaitGroup
 
-	err = discord.Open()
-	if err != nil {
-		log.Fatalf("could not open session: %s", err)
-	}
+func main() {
+	ch := make(chan int, 64) // buffered; make(chan T) for unbuffered (rendezvous)
+	ch <- discord.A
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		discord.Init_thread(ch)
+	}()
 
 	sigch := make(chan os.Signal, 1)
 	signal.Notify(sigch, os.Interrupt)
 	<-sigch
 
-	err = discord.Close()
-	if err != nil {
-		log.Printf("could not close session gracefully: %s", err)
-	}
+	ch <- discord.Kill
+
+	wg.Wait()
 }
