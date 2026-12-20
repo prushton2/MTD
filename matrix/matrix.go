@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
 
 	"maunium.net/go/mautrix/appservice"
 	"maunium.net/go/mautrix/event"
@@ -15,8 +16,8 @@ func Init_thread(to_matrix chan types.AgnosticEvent, fr_matrix chan types.Agnost
 	reg, _ := appservice.LoadRegistration("appservice.yaml")
 	as, err := appservice.CreateFull(appservice.CreateOpts{
 		Registration:     reg,
-		HomeserverDomain: "matrix.prushton.com",
-		HomeserverURL:    "https://matrix.prushton.com",
+		HomeserverDomain: os.Getenv("HOMESERVER_DOMAIN"),
+		HomeserverURL:    os.Getenv("HOMESERVER_URL"),
 		HostConfig:       appservice.HostConfig{Hostname: "0.0.0.0", Port: 9005},
 	})
 	if err != nil {
