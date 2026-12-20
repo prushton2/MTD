@@ -11,12 +11,7 @@ import (
 	"prushton.com/mtd/types"
 )
 
-const (
-	A = iota
-	Kill
-)
-
-func Init_thread(to_discord chan int, fr_discord chan types.AgnosticEvent) {
+func Init_thread(to_discord chan types.AgnosticEvent, fr_discord chan types.AgnosticEvent) {
 	if err := godotenv.Load(); err != nil {
 		log.Fatal("Error loading .env file")
 	}
@@ -36,14 +31,15 @@ func Init_thread(to_discord chan int, fr_discord chan types.AgnosticEvent) {
 	if err != nil {
 		log.Fatalf("could not open session: %s", err)
 	}
-	fmt.Println("Connected")
+	fmt.Println("Discord Connected")
 
 loop:
-	for {
-		for v := range to_discord {
-			if v == Kill {
-				break loop
-			}
+	for v := range to_discord {
+		switch ev := v.(type) {
+		case types.Kill:
+			break loop
+		case types.MessageCreated:
+			fmt.Println(ev)
 		}
 	}
 
@@ -51,5 +47,5 @@ loop:
 	if err != nil {
 		log.Printf("could not close session gracefully: %s", err)
 	}
-	fmt.Println("Disconnected")
+	fmt.Println("Discord Disconnected")
 }

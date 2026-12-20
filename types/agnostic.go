@@ -9,3 +9,7 @@ type MessageCreated struct {
 }
 
 func (MessageCreated) AgnosticEvent() {}
+
+type Kill struct{}
+
+func (Kill) AgnosticEvent() {}

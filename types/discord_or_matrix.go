@@ -9,9 +9,7 @@ type DiscordUser struct {
 }
 
 type MatrixUser struct {
-	Username       string
-	ProfileIconURL string
-	MatrixId       string
+	MatrixId string
 }
 
 func (DiscordUser) isUser() {}
@@ -23,4 +21,9 @@ type DiscordChannel struct {
 	Id string
 }
 
+type MatrixRoom struct {
+	Id string
+}
+
 func (DiscordChannel) isChannel() {}
+func (MatrixRoom) isChannel()     {}
