@@ -7,6 +7,8 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/joho/godotenv"
+	"prushton.com/mtd/discord/processor"
+	"prushton.com/mtd/types"
 )
 
 const (
@@ -14,7 +16,7 @@ const (
 	Kill
 )
 
-func Init_thread(to_discord chan int, fr_discord chan string) {
+func Init_thread(to_discord chan int, fr_discord chan types.AgnosticEvent) {
 	if err := godotenv.Load(); err != nil {
 		log.Fatal("Error loading .env file")
 	}
@@ -25,8 +27,7 @@ func Init_thread(to_discord chan int, fr_discord chan string) {
 	}
 
 	discord.AddHandler(func(s *discordgo.Session, m *discordgo.MessageCreate) {
-		// fmt.Println(m.Content)
-		fr_discord <- m.Content
+		fr_discord <- processor.MessageCreate(m)
 	})
 
 	discord.Identify.Intents |= discordgo.IntentMessageContent

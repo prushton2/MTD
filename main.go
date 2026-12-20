@@ -7,13 +7,14 @@ import (
 	"sync"
 
 	"prushton.com/mtd/discord"
+	"prushton.com/mtd/types"
 )
 
 var wg sync.WaitGroup
 
 func main() {
-	to_discord := make(chan int, 64)    // buffered; make(chan T) for unbuffered (rendezvous)
-	fr_discord := make(chan string, 64) // buffered; make(chan T) for unbuffered (rendezvous)
+	to_discord := make(chan int, 64)                 // buffered; make(chan T) for unbuffered (rendezvous)
+	fr_discord := make(chan types.AgnosticEvent, 64) // buffered; make(chan T) for unbuffered (rendezvous)
 
 	wg.Add(1)
 	go func() {

@@ -1,3 +1,11 @@
 package types
 
-type Event interface{ isEvent() }
+type AgnosticEvent interface{ AgnosticEvent() }
+
+type MessageCreated struct {
+	From    User
+	Content string
+	Channel Channel
+}
+
+func (MessageCreated) AgnosticEvent() {}
