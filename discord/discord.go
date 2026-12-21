@@ -9,6 +9,7 @@ import (
 	"github.com/bwmarrin/discordgo"
 	"github.com/joho/godotenv"
 	"prushton.com/mtd/discord/processor"
+	"prushton.com/mtd/discord/sender"
 	"prushton.com/mtd/types"
 )
 
@@ -73,34 +74,7 @@ loop:
 			)
 
 		case types.MessageCreated:
-			channel, _ := ev.Channel.(types.DiscordChannel)
-			from, _ := ev.From.(types.DiscordGhost)
-
-			row := db.QueryRow("SELECT discord_webhook_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id)
-			var discord_webhook_id string
-			row.Scan(&discord_webhook_id)
-
-			st, err := discord.Webhook(discord_webhook_id)
-			if err != nil {
-				st, err = discord.WebhookCreate(channel.Id, "mtd", "")
-				if err != nil {
-					log.Printf("could not create webhook in channel %s: %s", channel.Id, err)
-					continue
-				}
-
-				_, err = db.Exec("UPDATE bridges SET discord_webhook_id = $1 WHERE discord_channel_id = $2", st.ID, channel.Id)
-				if err != nil {
-					log.Printf("could not save webhook id: %s", err)
-				}
-			}
-
-			_, err = discord.WebhookExecute(st.ID, st.Token, false, &discordgo.WebhookParams{
-				Content:  ev.Content,
-				Username: from.Username,
-			})
-			if err != nil {
-				log.Printf("could not execute webhook %s: %s", st.ID, err)
-			}
+			sender.SendMessageCreate(&ev, db, discord)
 
 		}
 	}

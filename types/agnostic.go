@@ -3,9 +3,10 @@ package types
 type AgnosticEvent interface{ AgnosticEvent() }
 
 type MessageCreated struct {
-	From    User
-	Content string
-	Channel Channel
+	From        User
+	Content     string
+	Channel     Channel
+	Attachments []Attachment
 }
 
 type SelfMessage struct {
@@ -23,11 +24,14 @@ type DiscordDeleteWebhook struct {
 	Id string
 }
 
+type Kill struct{}
+
 func (MessageCreated) AgnosticEvent()       {}
 func (SelfMessage) AgnosticEvent()          {}
 func (Command) AgnosticEvent()              {}
 func (DiscordDeleteWebhook) AgnosticEvent() {}
+func (Kill) AgnosticEvent()                 {}
 
-type Kill struct{}
-
-func (Kill) AgnosticEvent() {}
+type Attachment struct {
+	Url string
+}

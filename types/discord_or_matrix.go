@@ -9,8 +9,9 @@ type DiscordUser struct {
 }
 
 type MatrixUser struct {
-	MatrixId    string
-	DisplayName string
+	MatrixId        string
+	DisplayName     string
+	PublicAvatarUrl string
 }
 
 type DiscordGhost struct {

@@ -19,7 +19,7 @@ func messageCreate(m *discordgo.MessageCreate) types.MessageCreated {
 	return types.MessageCreated{
 		From: types.DiscordUser{
 			Username:       m.Author.Username,
-			ProfileIconURL: m.Author.Avatar,
+			ProfileIconURL: m.Author.AvatarURL("256"),
 			Id:             m.Author.ID,
 		},
 		Content: m.Content,
@@ -33,7 +33,7 @@ func commandCreate(m *discordgo.MessageCreate) types.Command {
 	return types.Command{
 		From: types.DiscordUser{
 			Username:       m.Author.Username,
-			ProfileIconURL: m.Author.Avatar,
+			ProfileIconURL: m.Author.AvatarURL("256"),
 			Id:             m.Author.ID,
 		},
 		Args: strings.Split(m.Content, " "),

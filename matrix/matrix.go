@@ -2,6 +2,7 @@ package matrix
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log"
 	"os"
@@ -14,7 +15,7 @@ import (
 	"prushton.com/mtd/types"
 )
 
-func Init_thread(to_matrix chan types.AgnosticEvent, fr_matrix chan types.AgnosticEvent) {
+func Init_thread(to_matrix chan types.AgnosticEvent, fr_matrix chan types.AgnosticEvent, db *sql.DB) {
 	reg, _ := appservice.LoadRegistration("appservice.yaml")
 	as, err := appservice.CreateFull(appservice.CreateOpts{
 		Registration:     reg,
@@ -32,7 +33,7 @@ func Init_thread(to_matrix chan types.AgnosticEvent, fr_matrix chan types.Agnost
 		if evt.Sender == as.BotMXID() || strings.HasPrefix(evt.Sender.String(), "@_mtd_") {
 			return
 		}
-		fr_matrix <- processor.Process(evt)
+		fr_matrix <- processor.Process(evt, as, db)
 	})
 
 	go ep.Start(context.Background())
@@ -67,6 +68,11 @@ loop:
 			}
 			if err := ghost.SetDisplayName(ctx, from.DisplayName); err != nil {
 				log.Printf("set displayname: %v", err)
+			}
+			if mxc, err := mxcForAvatar(ctx, ghost, db, from.PublicAvatarUrl); err != nil {
+				log.Printf("get avatar: %v", err)
+			} else if err := ghost.SetAvatarURL(ctx, mxc); err != nil {
+				log.Printf("set avatar: %v", err)
 			}
 			if _, err := ghost.SendText(ctx, id.RoomID(room.Id), ev.Content); err != nil {
 				log.Printf("send as %s: %v", from.MatrixId, err)

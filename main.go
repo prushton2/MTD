@@ -13,6 +13,7 @@ import (
 
 	"prushton.com/mtd/discord"
 	"prushton.com/mtd/matrix"
+	"prushton.com/mtd/mediaserver"
 	"prushton.com/mtd/types"
 
 	"github.com/joho/godotenv"
@@ -44,6 +45,23 @@ CREATE TABLE IF NOT EXISTS bridges (
 		log.Fatal(err)
 	}
 
+	_, err = db.ExecContext(context.Background(), `
+CREATE TABLE IF NOT EXISTS matrix_users (
+	user_id     TEXT PRIMARY KEY,
+	avatar_mxc  TEXT
+) STRICT;
+CREATE TABLE IF NOT EXISTS discord_avatars (
+	avatar_discord_url TEXT PRIMARY KEY,
+	avatar_mxc TEXT NOT NULL
+) STRICT;`)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	os.MkdirAll("cache/avatars", 0o644)
+	os.MkdirAll("cache/media", 0o644)
+	media := mediaserver.Start()
+
 	to_discord := make(chan types.AgnosticEvent, 64)
 	fr_discord := make(chan types.AgnosticEvent, 64)
 
@@ -58,7 +76,7 @@ CREATE TABLE IF NOT EXISTS bridges (
 
 	go func() {
 		defer wg.Done()
-		matrix.Init_thread(to_matrix, fr_matrix)
+		matrix.Init_thread(to_matrix, fr_matrix, db)
 	}()
 
 	sigch := make(chan os.Signal, 1)
@@ -78,6 +96,7 @@ loop:
 
 	to_discord <- types.Kill{}
 	to_matrix <- types.Kill{}
+	mediaserver.Stop(media)
 
 	wg.Wait()
 }
@@ -107,10 +126,12 @@ func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent
 			Channel: types.MatrixRoom{
 				Id: roomid,
 			},
-			Content: ev.Content,
+			Content:     ev.Content,
+			Attachments: ev.Attachments,
 			From: types.MatrixUser{
-				MatrixId:    fmt.Sprintf("@_mtd_bot_%s:matrix.prushton.com", from.Id),
-				DisplayName: from.Username,
+				MatrixId:        fmt.Sprintf("@_mtd_bot_%s:matrix.prushton.com", from.Id),
+				DisplayName:     from.Username,
+				PublicAvatarUrl: from.ProfileIconURL,
 			},
 		}
 
@@ -223,14 +244,16 @@ func actOnMatrix(event types.AgnosticEvent, to_discord chan types.AgnosticEvent,
 		var channelid string
 		row.Scan(&channelid)
 
+		// TODO: Dont redeclare the struct, modify fields in place
 		to_discord <- types.MessageCreated{
 			Channel: types.DiscordChannel{
 				Id: channelid,
 			},
-			Content: ev.Content,
+			Content:     ev.Content,
+			Attachments: ev.Attachments,
 			From: types.DiscordGhost{
 				Username:       from.DisplayName,
-				ProfileIconURL: "",
+				ProfileIconURL: from.PublicAvatarUrl,
 			},
 		}
 
