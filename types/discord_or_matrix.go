@@ -9,11 +9,18 @@ type DiscordUser struct {
 }
 
 type MatrixUser struct {
-	MatrixId string
+	MatrixId    string
+	DisplayName string
 }
 
-func (DiscordUser) isUser() {}
-func (MatrixUser) isUser()  {}
+type DiscordGhost struct {
+	Username       string
+	ProfileIconURL string
+}
+
+func (DiscordUser) isUser()  {}
+func (MatrixUser) isUser()   {}
+func (DiscordGhost) isUser() {}
 
 type Channel interface{ isChannel() }
 

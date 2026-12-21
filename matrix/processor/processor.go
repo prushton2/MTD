@@ -34,7 +34,8 @@ func messageCreate(m *event.Event) types.MessageCreated {
 
 	return types.MessageCreated{
 		From: types.MatrixUser{
-			MatrixId: m.Sender.String(),
+			MatrixId:    m.Sender.String(),
+			DisplayName: m.Sender.Localpart(),
 		},
 		Content: content.Body,
 		Channel: types.MatrixRoom{

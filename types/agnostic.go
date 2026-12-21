@@ -19,9 +19,14 @@ type Command struct {
 	Channel Channel
 }
 
-func (MessageCreated) AgnosticEvent() {}
-func (SelfMessage) AgnosticEvent()    {}
-func (Command) AgnosticEvent()        {}
+type DiscordDeleteWebhook struct {
+	Id string
+}
+
+func (MessageCreated) AgnosticEvent()       {}
+func (SelfMessage) AgnosticEvent()          {}
+func (Command) AgnosticEvent()              {}
+func (DiscordDeleteWebhook) AgnosticEvent() {}
 
 type Kill struct{}
 

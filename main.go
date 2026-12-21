@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -67,10 +68,8 @@ loop:
 	for {
 		select {
 		case v := <-fr_discord:
-			fmt.Print("From discord: ")
 			actOnDiscord(v, to_discord, to_matrix, db)
 		case v := <-fr_matrix:
-			fmt.Print("From matrix: ")
 			actOnMatrix(v, to_discord, to_matrix, db)
 		case <-sigch:
 			break loop
@@ -86,32 +85,110 @@ loop:
 func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent, to_matrix chan types.AgnosticEvent, db *sql.DB) {
 	switch ev := event.(type) {
 	case types.MessageCreated:
-		fmt.Println(ev)
+		channel, ok1 := ev.Channel.(types.DiscordChannel)
+		from, ok2 := ev.From.(types.DiscordUser)
+		if !ok1 || !ok2 {
+			break
+		}
+
+		row := db.QueryRow("SELECT matrix_room_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id)
+		var roomid string
+		row.Scan(&roomid)
+
+		to_matrix <- types.MessageCreated{
+			Channel: types.MatrixRoom{
+				Id: roomid,
+			},
+			Content: ev.Content,
+			From: types.MatrixUser{
+				MatrixId:    fmt.Sprintf("@_mtd_bot_%s:matrix.prushton.com", from.Id),
+				DisplayName: from.Username,
+			},
+		}
+
 	case types.Command:
 		channel, ok := ev.Channel.(types.DiscordChannel)
 		if !ok || len(ev.Args) < 2 {
 			break
 		}
 
+		//TODO Perm check
 		switch ev.Args[1] {
 		case "approve":
-			_, err := db.Exec("UPDATE bridges SET approved = 1 WHERE discord_channel_id = $1", channel.Id)
+			var id string
+			err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 0", channel.Id).Scan(&id)
+			if errors.Is(err, sql.ErrNoRows) {
+				// no row, break
+				to_discord <- types.SelfMessage{
+					Channel: channel,
+					Content: "No pending bridge request",
+				}
+				break
+			} else if err != nil {
+				log.Fatal(err)
+			}
+
+			_, err = db.Exec("UPDATE bridges SET approved = 1 WHERE discord_channel_id = $1", channel.Id)
 			if err != nil {
 				log.Fatal(err)
 			}
 			to_discord <- types.SelfMessage{
 				Channel: channel,
-				Content: "Bridge request approved (if any existed)",
+				Content: "Bridge request approved",
 			}
 		case "unbridge":
+			var id string
+			err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id).Scan(&id)
+			if errors.Is(err, sql.ErrNoRows) {
+				// no row, break
+				to_discord <- types.SelfMessage{
+					Channel: channel,
+					Content: "This channel isnt bridged",
+				}
+				break
+			} else if err != nil {
+				log.Fatal(err)
+			}
+
+			row := db.QueryRow("SELECT discord_webhook_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id)
+			var discord_webhook_id string
+			row.Scan(&discord_webhook_id)
+
+			to_discord <- types.DiscordDeleteWebhook{
+				Id: discord_webhook_id,
+			}
+
+			_, err = db.Exec("DELETE FROM bridges WHERE discord_channel_id = $1", channel.Id)
+			if err != nil {
+				log.Fatal(err)
+			}
+
+			to_discord <- types.SelfMessage{
+				Channel: channel,
+				Content: "Bridge Removed",
+			}
+
 		case "deny":
-			_, err := db.Exec("DELETE FROM bridges WHERE discord_channel_id = $1", channel.Id)
+			var id string
+			err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 0", channel.Id).Scan(&id)
+			if errors.Is(err, sql.ErrNoRows) {
+				// no row, break
+				to_discord <- types.SelfMessage{
+					Channel: channel,
+					Content: "No pending bridge request",
+				}
+				break
+			} else if err != nil {
+				log.Fatal(err)
+			}
+
+			_, err = db.Exec("DELETE FROM bridges WHERE discord_channel_id = $1", channel.Id)
 			if err != nil {
 				log.Fatal(err)
 			}
 			to_discord <- types.SelfMessage{
 				Channel: channel,
-				Content: "Bridge request denied (if any existed)",
+				Content: "Bridge request denied",
 			}
 		}
 	}
@@ -120,7 +197,27 @@ func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent
 func actOnMatrix(event types.AgnosticEvent, to_discord chan types.AgnosticEvent, to_matrix chan types.AgnosticEvent, db *sql.DB) {
 	switch ev := event.(type) {
 	case types.MessageCreated:
-		fmt.Println(ev)
+		room, ok1 := ev.Channel.(types.MatrixRoom)
+		from, ok2 := ev.From.(types.MatrixUser)
+		if !ok1 || !ok2 {
+			break
+		}
+
+		row := db.QueryRow("SELECT discord_channel_id FROM bridges WHERE matrix_room_id = $1 AND approved = 1", room.Id)
+		var channelid string
+		row.Scan(&channelid)
+
+		to_discord <- types.MessageCreated{
+			Channel: types.DiscordChannel{
+				Id: channelid,
+			},
+			Content: ev.Content,
+			From: types.DiscordGhost{
+				Username:       from.DisplayName,
+				ProfileIconURL: "",
+			},
+		}
+
 	case types.Command:
 		room, ok := ev.Channel.(types.MatrixRoom)
 		if !ok || len(ev.Args) < 3 || ev.Args[1] != "bridge" {
@@ -129,6 +226,7 @@ func actOnMatrix(event types.AgnosticEvent, to_discord chan types.AgnosticEvent,
 
 		discord_channel_id := ev.Args[2]
 
+		//TODO Perm check
 		_, err := db.Exec("INSERT INTO bridges VALUES ($1, $2, $3, $4, 0)", uuid.NewV4(), discord_channel_id, room.Id, "")
 		if err != nil {
 			log.Fatal(err)
@@ -137,6 +235,13 @@ func actOnMatrix(event types.AgnosticEvent, to_discord chan types.AgnosticEvent,
 		to_matrix <- types.SelfMessage{
 			Channel: room,
 			Content: "Asking server for bridge permissions",
+		}
+
+		to_discord <- types.SelfMessage{
+			Channel: types.DiscordChannel{
+				Id: discord_channel_id,
+			},
+			Content: "A Matrix room has requested to bridge. Use !mtd approve or !mtd deny.",
 		}
 	}
 }

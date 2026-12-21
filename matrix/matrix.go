@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	"maunium.net/go/mautrix/appservice"
 	"maunium.net/go/mautrix/event"
@@ -27,8 +28,8 @@ func Init_thread(to_matrix chan types.AgnosticEvent, fr_matrix chan types.Agnost
 
 	ep := appservice.NewEventProcessor(as)
 	ep.On(event.EventMessage, func(ctx context.Context, evt *event.Event) {
-		// don't reply to yourself
-		if evt.Sender == as.BotMXID() {
+		// don't reply to yourself or your ghosts, otherwise bridged messages loop back to discord
+		if evt.Sender == as.BotMXID() || strings.HasPrefix(evt.Sender.String(), "@_mtd_") {
 			return
 		}
 		fr_matrix <- processor.Process(evt)
@@ -38,18 +39,11 @@ func Init_thread(to_matrix chan types.AgnosticEvent, fr_matrix chan types.Agnost
 	go as.Start() // runs the HTTP server Synapse pushes to
 
 	ctx := context.Background()
-	// roomID := id.RoomID("!lpuwPfZxAhYznlmAfm:matrix.prushton.com")
 
 	bot := as.BotIntent() // if _mtd_bot is your sender_localpart
 	if err := bot.EnsureRegistered(ctx); err != nil {
 		log.Fatalf("register: %v", err)
 	}
-	// if err := bot.EnsureJoined(ctx, roomID); err != nil {
-	// 	log.Fatalf("join: %v", err)
-	// }
-	// if _, err := bot.SendText(ctx, roomID, "hi, I'm MTD"); err != nil {
-	// 	log.Fatalf("send: %v", err)
-	// }
 
 	fmt.Println("Matrix Connected")
 
@@ -62,6 +56,22 @@ loop:
 			room, _ := ev.Channel.(types.MatrixRoom)
 
 			bot.SendText(context.Background(), id.RoomID(room.Id), ev.Content)
+		case types.MessageCreated:
+			room, _ := ev.Channel.(types.MatrixRoom)
+			from, _ := ev.From.(types.MatrixUser)
+
+			ghost := as.Intent(id.UserID(from.MatrixId))
+			if ghost == nil { // malformed ID or wrong homeserver domain
+				log.Printf("invalid ghost user id %q", from.MatrixId)
+				continue
+			}
+			if err := ghost.SetDisplayName(ctx, from.DisplayName); err != nil {
+				log.Printf("set displayname: %v", err)
+			}
+			if _, err := ghost.SendText(ctx, id.RoomID(room.Id), ev.Content); err != nil {
+				log.Printf("send as %s: %v", from.MatrixId, err)
+			}
+
 		}
 	}
 
