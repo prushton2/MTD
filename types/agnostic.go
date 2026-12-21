@@ -8,6 +8,11 @@ type MessageCreated struct {
 	Channel Channel
 }
 
+type SelfMessage struct {
+	Content string
+	Channel Channel
+}
+
 type Command struct {
 	From    User
 	Args    []string
@@ -15,6 +20,7 @@ type Command struct {
 }
 
 func (MessageCreated) AgnosticEvent() {}
+func (SelfMessage) AgnosticEvent()    {}
 func (Command) AgnosticEvent()        {}
 
 type Kill struct{}

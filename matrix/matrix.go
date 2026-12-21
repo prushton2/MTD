@@ -8,6 +8,7 @@ import (
 
 	"maunium.net/go/mautrix/appservice"
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 	"prushton.com/mtd/matrix/processor"
 	"prushton.com/mtd/types"
 )
@@ -57,8 +58,10 @@ loop:
 		switch ev := v.(type) {
 		case types.Kill:
 			break loop
-		case types.MessageCreated:
-			fmt.Println(ev)
+		case types.SelfMessage:
+			room, _ := ev.Channel.(types.MatrixRoom)
+
+			bot.SendText(context.Background(), id.RoomID(room.Id), ev.Content)
 		}
 	}
 

@@ -58,8 +58,13 @@ loop:
 		switch ev := v.(type) {
 		case types.Kill:
 			break loop
-		case types.MessageCreated:
-			fmt.Println(ev)
+		case types.SelfMessage:
+			channel, _ := ev.Channel.(types.DiscordChannel)
+
+			discord.ChannelMessageSend(
+				channel.Id,
+				ev.Content,
+			)
 		}
 	}
 

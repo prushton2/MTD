@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"sync"
+	"uuid"
 
 	"prushton.com/mtd/discord"
 	"prushton.com/mtd/matrix"
@@ -51,6 +52,7 @@ CREATE TABLE IF NOT EXISTS bridges (
 	discord_channel_id TEXT NOT NULL,
 	matrix_room_id     TEXT NOT NULL,
 	discord_webhook_id TEXT NOT NULL
+	approved           INTEGER NOT NULL
 ) STRICT;`)
 
 loop:
@@ -58,10 +60,10 @@ loop:
 		select {
 		case v := <-fr_discord:
 			fmt.Print("From discord: ")
-			fmt.Println(v)
+			actOnDiscord(v, to_discord, to_matrix, db)
 		case v := <-fr_matrix:
 			fmt.Print("From matrix: ")
-			fmt.Println(v)
+			actOnMatrix(v, to_discord, to_matrix, db)
 		case <-sigch:
 			break loop
 		}
@@ -71,4 +73,56 @@ loop:
 	to_matrix <- types.Kill{}
 
 	wg.Wait()
+}
+
+func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent, to_matrix chan types.AgnosticEvent, db *sql.DB) {
+	switch ev := event.(type) {
+	case types.MessageCreated:
+		fmt.Println(ev)
+	case types.Command:
+		channel, ok := ev.Channel.(types.DiscordChannel)
+		if !ok {
+			break
+		}
+
+		switch ev.Args[1] {
+		case "approve":
+			db.Query("UPDATE bridges SET approved = 1 WHERE discord_channel_id = $1", channel.Id)
+			to_discord <- types.SelfMessage{
+				Channel: channel,
+				Content: "Bridge request approved (if any existed)",
+			}
+		case "deny":
+			db.Query("DELETE FROM bridges WHERE discord_channel_id = $1", channel.Id)
+			to_discord <- types.SelfMessage{
+				Channel: channel,
+				Content: "Bridge request denied (if any existed)",
+			}
+		}
+	}
+}
+
+func actOnMatrix(event types.AgnosticEvent, to_discord chan types.AgnosticEvent, to_matrix chan types.AgnosticEvent, db *sql.DB) {
+	switch ev := event.(type) {
+	case types.MessageCreated:
+		fmt.Println(ev)
+	case types.Command:
+		room, ok := ev.Channel.(types.MatrixRoom)
+		if !ok {
+			break
+		}
+
+		if ev.Args[1] != "bridge" {
+			break
+		}
+
+		discord_channel_id := ev.Args[2]
+
+		db.Query("INSERT INTO bridges VALUES ($1 $2 $3 $4 0)", uuid.NewV4(), discord_channel_id, room.Id, "")
+
+		to_matrix <- types.SelfMessage{
+			Channel: room,
+			Content: "Asking server for bridge permissions",
+		}
+	}
 }
