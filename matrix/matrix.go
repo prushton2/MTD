@@ -30,8 +30,9 @@ func Init_thread(to_matrix chan types.AgnosticEvent, fr_matrix chan types.Agnost
 		if evt.Sender == as.BotMXID() {
 			return
 		}
-		fr_matrix <- processor.MessageCreate(evt)
+		fr_matrix <- processor.Process(evt)
 	})
+
 	go ep.Start(context.Background())
 	go as.Start() // runs the HTTP server Synapse pushes to
 

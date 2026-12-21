@@ -22,7 +22,27 @@ func Init_thread(to_discord chan types.AgnosticEvent, fr_discord chan types.Agno
 	}
 
 	discord.AddHandler(func(s *discordgo.Session, m *discordgo.MessageCreate) {
-		fr_discord <- processor.MessageCreate(m)
+		fr_discord <- processor.Process(m)
+	})
+
+	discord.AddHandler(func(s *discordgo.Session, m *discordgo.MessageDelete) {
+		// fr_discord <- processor.Process(m)
+	})
+
+	discord.AddHandler(func(s *discordgo.Session, m *discordgo.MessageDeleteBulk) {
+		// fr_discord <- processor.Process(m)
+	})
+
+	discord.AddHandler(func(s *discordgo.Session, m *discordgo.MessageReactionAdd) {
+		// fr_discord <- processor.Process(m)
+	})
+
+	discord.AddHandler(func(s *discordgo.Session, m *discordgo.MessageReactionRemove) {
+		// fr_discord <- processor.Process(m)
+	})
+
+	discord.AddHandler(func(s *discordgo.Session, m *discordgo.InteractionCreate) {
+		// fr_discord <- processor.Process(m)
 	})
 
 	discord.Identify.Intents |= discordgo.IntentMessageContent

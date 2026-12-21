@@ -8,7 +8,14 @@ type MessageCreated struct {
 	Channel Channel
 }
 
+type Command struct {
+	From    User
+	Args    []string
+	Channel Channel
+}
+
 func (MessageCreated) AgnosticEvent() {}
+func (Command) AgnosticEvent()        {}
 
 type Kill struct{}
 

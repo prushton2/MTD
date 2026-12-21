@@ -5,7 +5,11 @@ import (
 	"prushton.com/mtd/types"
 )
 
-func MessageCreate(m *discordgo.MessageCreate) types.MessageCreated {
+func Process(m *discordgo.MessageCreate) types.AgnosticEvent {
+	return messageCreate(m)
+}
+
+func messageCreate(m *discordgo.MessageCreate) types.MessageCreated {
 	return types.MessageCreated{
 		From: types.DiscordUser{
 			Username:       m.Author.Username,
