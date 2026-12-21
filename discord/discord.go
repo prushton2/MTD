@@ -1,6 +1,7 @@
 package discord
 
 import (
+	"database/sql"
 	"fmt"
 	"log"
 	"os"
@@ -11,7 +12,7 @@ import (
 	"prushton.com/mtd/types"
 )
 
-func Init_thread(to_discord chan types.AgnosticEvent, fr_discord chan types.AgnosticEvent) {
+func Init_thread(to_discord chan types.AgnosticEvent, fr_discord chan types.AgnosticEvent, db *sql.DB) {
 	if err := godotenv.Load(); err != nil {
 		log.Fatal("Error loading .env file")
 	}
