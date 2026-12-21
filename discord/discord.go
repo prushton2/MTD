@@ -23,6 +23,9 @@ func Init_thread(to_discord chan types.AgnosticEvent, fr_discord chan types.Agno
 	}
 
 	discord.AddHandler(func(s *discordgo.Session, m *discordgo.MessageCreate) {
+		if m.Author.ID == s.State.User.ID || m.WebhookID != "" {
+			return
+		}
 		fr_discord <- processor.Process(m)
 	})
 
@@ -59,6 +62,8 @@ loop:
 		switch ev := v.(type) {
 		case types.Kill:
 			break loop
+		case types.DiscordDeleteWebhook:
+			discord.WebhookDelete(ev.Id)
 		case types.SelfMessage:
 			channel, _ := ev.Channel.(types.DiscordChannel)
 
@@ -66,6 +71,39 @@ loop:
 				channel.Id,
 				ev.Content,
 			)
+
+		case types.MessageCreated:
+			channel, _ := ev.Channel.(types.DiscordChannel)
+			from, _ := ev.From.(types.DiscordGhost)
+
+			row := db.QueryRow("SELECT discord_webhook_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id)
+			var discord_webhook_id string
+			row.Scan(&discord_webhook_id)
+
+			fmt.Printf("Webhook id: %s\n", discord_webhook_id)
+
+			st, err := discord.Webhook(discord_webhook_id)
+			if err != nil {
+				st, err = discord.WebhookCreate(channel.Id, "mtd", "")
+				if err != nil {
+					log.Printf("could not create webhook in channel %s: %s", channel.Id, err)
+					continue
+				}
+
+				_, err = db.Exec("UPDATE bridges SET discord_webhook_id = $1 WHERE discord_channel_id = $2", st.ID, channel.Id)
+				if err != nil {
+					log.Printf("could not save webhook id: %s", err)
+				}
+			}
+
+			_, err = discord.WebhookExecute(st.ID, st.Token, false, &discordgo.WebhookParams{
+				Content:  ev.Content,
+				Username: from.Username,
+			})
+			if err != nil {
+				log.Printf("could not execute webhook %s: %s", st.ID, err)
+			}
+
 		}
 	}
 
