@@ -91,6 +91,14 @@ func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent
 			break
 		}
 
+		var id string
+		err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			break
+		} else if err != nil {
+			log.Fatal(err)
+		}
+
 		row := db.QueryRow("SELECT matrix_room_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id)
 		var roomid string
 		row.Scan(&roomid)
@@ -201,6 +209,14 @@ func actOnMatrix(event types.AgnosticEvent, to_discord chan types.AgnosticEvent,
 		from, ok2 := ev.From.(types.MatrixUser)
 		if !ok1 || !ok2 {
 			break
+		}
+
+		var id string
+		err := db.QueryRow("SELECT id FROM bridges WHERE matrix_room_id = $1 AND approved = 1", room.Id).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			break
+		} else if err != nil {
+			log.Fatal(err)
 		}
 
 		row := db.QueryRow("SELECT discord_channel_id FROM bridges WHERE matrix_room_id = $1 AND approved = 1", room.Id)

@@ -80,8 +80,6 @@ loop:
 			var discord_webhook_id string
 			row.Scan(&discord_webhook_id)
 
-			fmt.Printf("Webhook id: %s\n", discord_webhook_id)
-
 			st, err := discord.Webhook(discord_webhook_id)
 			if err != nil {
 				st, err = discord.WebhookCreate(channel.Id, "mtd", "")
