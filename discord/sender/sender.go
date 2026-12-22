@@ -3,6 +3,7 @@ package sender
 import (
 	"bytes"
 	"database/sql"
+	"fmt"
 	"log"
 
 	"github.com/bwmarrin/discordgo"
@@ -39,6 +40,10 @@ func SendMessageCreate(ev *types.MessageCreated, db *sql.DB, discord *discordgo.
 			ContentType: attachment.ContentType,
 			Reader:      bytes.NewReader(attachment.Data),
 		})
+	}
+
+	if ev.Reply != nil {
+		ev.Content = fmt.Sprintf("> %s\n> %s\n%s", ev.Reply.Username, ev.Reply.Content, ev.Content)
 	}
 
 	_, err = discord.WebhookExecute(st.ID, st.Token, false, &discordgo.WebhookParams{
