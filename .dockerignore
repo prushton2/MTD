@@ -1,0 +1,6 @@
+.git
+.env
+appservice.yaml
+mtd*
+cache
+compose.yaml

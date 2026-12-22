@@ -24,7 +24,7 @@ var wg sync.WaitGroup
 
 func main() {
 	if err := godotenv.Load(); err != nil {
-		log.Fatal("Error loading .env file: ", err)
+		fmt.Println("Error loading .env file: ", err, "\nAssuming environemt provided by docker")
 	}
 
 	db, err := sql.Open("sqlite3", "file:mtd.db?_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=on&_txlock=immediate")
