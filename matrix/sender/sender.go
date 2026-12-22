@@ -3,9 +3,13 @@ package sender
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"log"
+	"strings"
 
+	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/appservice"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 	"prushton.com/mtd/types"
 )
@@ -29,7 +33,49 @@ func SendMessageCreate(ev *types.MessageCreated, as *appservice.AppService, db *
 	} else if err := ghost.SetAvatarURL(ctx, mxc); err != nil {
 		log.Printf("set avatar: %v", err)
 	}
-	if _, err := ghost.SendText(ctx, id.RoomID(room.Id), ev.Content); err != nil {
-		log.Printf("send as %s: %v", from.MatrixId, err)
+
+	if ev.Content != "" {
+		if _, err := ghost.SendText(ctx, id.RoomID(room.Id), ev.Content); err != nil {
+			log.Printf("send as %s: %v", from.MatrixId, err)
+		}
 	}
+
+	for _, attachment := range ev.Attachments {
+		if err := sendAttachment(ctx, ghost, id.RoomID(room.Id), attachment); err != nil {
+			log.Printf("send attachment %s: %v", attachment.Filename, err)
+		}
+	}
+}
+
+func sendAttachment(ctx context.Context, ghost *appservice.IntentAPI, roomID id.RoomID, a types.Attachment) error {
+	up, err := ghost.UploadMedia(ctx, mautrix.ReqUploadMedia{
+		ContentBytes: a.Data,
+		ContentType:  a.ContentType,
+		FileName:     a.Filename,
+	})
+	if err != nil {
+		return fmt.Errorf("upload: %w", err)
+	}
+
+	msgType := event.MsgFile
+	switch {
+	case strings.HasPrefix(a.ContentType, "image/"):
+		msgType = event.MsgImage
+	case strings.HasPrefix(a.ContentType, "video/"):
+		msgType = event.MsgVideo
+	case strings.HasPrefix(a.ContentType, "audio/"):
+		msgType = event.MsgAudio
+	}
+
+	_, err = ghost.SendMessageEvent(ctx, roomID, event.EventMessage, &event.MessageEventContent{
+		MsgType:  msgType,
+		Body:     a.Filename,
+		FileName: a.Filename,
+		URL:      up.ContentURI.CUString(),
+		Info: &event.FileInfo{
+			MimeType: a.ContentType,
+			Size:     len(a.Data),
+		},
+	})
+	return err
 }

@@ -1,6 +1,9 @@
 package processor
 
 import (
+	"io"
+	"log"
+	"net/http"
 	"strings"
 
 	"github.com/bwmarrin/discordgo"
@@ -16,13 +19,38 @@ func Process(m *discordgo.MessageCreate) types.AgnosticEvent {
 }
 
 func messageCreate(m *discordgo.MessageCreate) types.MessageCreated {
+
+	var attachments []types.Attachment = make([]types.Attachment, 0)
+	for i := range m.Attachments {
+		attachment := m.Attachments[i]
+
+		resp, err := http.Get(attachment.URL)
+		if err != nil {
+			log.Printf("download attachment %s: %v", attachment.URL, err)
+			continue
+		}
+		data, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != http.StatusOK {
+			log.Printf("download attachment %s: status %s, err %v", attachment.URL, resp.Status, err)
+			continue
+		}
+
+		attachments = append(attachments, types.Attachment{
+			Filename:    attachment.Filename,
+			ContentType: attachment.ContentType,
+			Data:        data,
+		})
+	}
+
 	return types.MessageCreated{
 		From: types.DiscordUser{
 			Username:       m.Author.Username,
 			ProfileIconURL: m.Author.AvatarURL("256"),
 			Id:             m.Author.ID,
 		},
-		Content: m.Content,
+		Content:     m.Content,
+		Attachments: attachments,
 		Channel: types.DiscordChannel{
 			Id: m.ChannelID,
 		},
