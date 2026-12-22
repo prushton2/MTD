@@ -4,3 +4,4 @@ mtd*
 cache
 compose.yaml
 data
+synapse

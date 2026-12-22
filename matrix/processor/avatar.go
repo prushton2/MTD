@@ -14,7 +14,7 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-func CacheDiscordAvatar(cli *mautrix.Client, db *sql.DB, sender id.UserID) (string, error) {
+func CacheMatrixAvatar(cli *mautrix.Client, db *sql.DB, sender id.UserID) (string, error) {
 	var ctx = context.Background()
 	mxc, err := cli.GetAvatarURL(ctx, sender)
 	if err != nil {

@@ -2,6 +2,7 @@ package sender
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"fmt"
 	"log"
@@ -12,7 +13,7 @@ import (
 	"prushton.com/mtd/types"
 )
 
-func SendMessageCreate(ev *types.MessageCreated, db *sql.DB, discord *discordgo.Session) {
+func SendMessage(ev *types.Message, db *sql.DB, discord *discordgo.Session) {
 	channel, _ := ev.Channel.(types.DiscordChannel)
 	from, _ := ev.From.(types.DiscordGhost)
 
@@ -49,17 +50,22 @@ func SendMessageCreate(ev *types.MessageCreated, db *sql.DB, discord *discordgo.
 	ev.Content = regex.ReplaceAllString(ev.Content, "<@${1}>")
 
 	if ev.Reply != nil {
-		ev.Content = fmt.Sprintf("> **%s** \n> %s \n%s", ev.Reply.Username, ev.Reply.Content, ev.Content)
+		ev.Content = fmt.Sprintf("> **%s** \n> %s \n%s", ev.Reply.FallbackSender, ev.Reply.FallbackContent, ev.Content)
 	}
 
-	_, err = discord.WebhookExecute(st.ID, st.Token, false, &discordgo.WebhookParams{
+	event, err := discord.WebhookExecute(st.ID, st.Token, true, &discordgo.WebhookParams{
 		Content:   ev.Content,
 		Username:  from.Username,
 		AvatarURL: from.ProfileIconURL,
 		Files:     attachments,
 	})
-
 	if err != nil {
 		log.Printf("could not execute webhook %s: %s", st.ID, err)
+		return
+	}
+
+	_, err = db.ExecContext(context.Background(), "INSERT INTO message_registry (matrix_message_id, discord_message_id, bridge_id) VALUES ($1, $2, $3)", ev.Event.EventId, event.ID, ev.Event.BridgeId)
+	if err != nil {
+		log.Printf("Could not register message: %s", err)
 	}
 }

@@ -18,7 +18,7 @@ func Process(m *discordgo.MessageCreate) types.AgnosticEvent {
 	return messageCreate(m)
 }
 
-func messageCreate(m *discordgo.MessageCreate) types.MessageCreated {
+func messageCreate(m *discordgo.MessageCreate) types.Message {
 
 	var attachments []types.Attachment = make([]types.Attachment, 0)
 	for i := range m.Attachments {
@@ -46,12 +46,16 @@ func messageCreate(m *discordgo.MessageCreate) types.MessageCreated {
 	var reply *types.Reply = nil
 	if m.Type == 19 {
 		reply = &types.Reply{
-			Content:  m.ReferencedMessage.Content,
-			Username: m.ReferencedMessage.Author.Username,
+			EventId:         m.ReferencedMessage.ID,
+			FallbackContent: m.ReferencedMessage.Content,
+			FallbackSender:  m.ReferencedMessage.Author.Username,
 		}
 	}
 
-	return types.MessageCreated{
+	return types.Message{
+		Event: types.Event{
+			EventId: m.Message.ID,
+		},
 		From: types.DiscordUser{
 			Username:       m.Author.Username,
 			ProfileIconURL: m.Author.AvatarURL("256"),

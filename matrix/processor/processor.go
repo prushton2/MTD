@@ -24,7 +24,7 @@ func Process(m *event.Event, as *appservice.AppService, db *sql.DB) types.Agnost
 		fmt.Println("failed to parse message content:", err)
 	}
 
-	public_avatar_url, err := CacheDiscordAvatar(as.BotClient(), db, m.Sender)
+	public_avatar_url, err := CacheMatrixAvatar(as.BotClient(), db, m.Sender)
 	if err != nil {
 		fmt.Printf("Could not get avatar url %s\n", err)
 	}
@@ -36,7 +36,7 @@ func Process(m *event.Event, as *appservice.AppService, db *sql.DB) types.Agnost
 	return messageCreate(m, public_avatar_url, as.BotClient())
 }
 
-func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types.MessageCreated {
+func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types.Message {
 	var content struct {
 		Body string `json:"body"`
 	}
@@ -59,13 +59,22 @@ func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types
 	}
 
 	var reply *types.Reply = nil
+
 	if replyID := msg.RelatesTo.GetNonFallbackReplyTo(); replyID != "" {
-		reply = fetchReply(m.RoomID, replyID, cli)
-		// older clients prepend "> <@user:server> quoted text" to the body
+		fallback := fetchReply(m.RoomID, replyID, cli)
 		content.Body = event.TrimReplyFallbackText(content.Body)
+
+		reply = &types.Reply{
+			EventId:         replyID.String(),
+			FallbackContent: fallback.FallbackContent,
+			FallbackSender:  fallback.FallbackSender,
+		}
 	}
 
-	return types.MessageCreated{
+	return types.Message{
+		Event: types.Event{
+			EventId: string(m.ID),
+		},
 		From: types.MatrixUser{
 			MatrixId:        m.Sender.String(),
 			DisplayName:     m.Sender.Localpart(),
@@ -116,8 +125,9 @@ func fetchReply(roomid id.RoomID, replyid id.EventID, cli *mautrix.Client) *type
 
 	msg := evt.Content.AsMessage()
 	return &types.Reply{
-		Username: evt.Sender.Localpart(),
+
+		FallbackSender: evt.Sender.Localpart(),
 		// the message being replied to may itself be a reply with a fallback quote
-		Content: event.TrimReplyFallbackText(msg.Body),
+		FallbackContent: event.TrimReplyFallbackText(msg.Body),
 	}
 }
