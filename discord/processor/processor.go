@@ -43,6 +43,14 @@ func messageCreate(m *discordgo.MessageCreate) types.MessageCreated {
 		})
 	}
 
+	var reply *types.Reply = nil
+	if m.Type == 19 {
+		reply = &types.Reply{
+			Content:  m.ReferencedMessage.Content,
+			Username: m.ReferencedMessage.Author.Username,
+		}
+	}
+
 	return types.MessageCreated{
 		From: types.DiscordUser{
 			Username:       m.Author.Username,
@@ -50,6 +58,7 @@ func messageCreate(m *discordgo.MessageCreate) types.MessageCreated {
 			Id:             m.Author.ID,
 		},
 		Content:     m.Content,
+		Reply:       reply,
 		Attachments: attachments,
 		Channel: types.DiscordChannel{
 			Id: m.ChannelID,

@@ -5,6 +5,7 @@ type AgnosticEvent interface{ AgnosticEvent() }
 type MessageCreated struct {
 	From        User
 	Content     string
+	Reply       *Reply
 	Channel     Channel
 	Attachments []Attachment
 }
@@ -36,4 +37,9 @@ type Attachment struct {
 	Filename    string
 	ContentType string
 	Data        []byte
+}
+
+type Reply struct {
+	Username string
+	Content  string
 }

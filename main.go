@@ -122,18 +122,17 @@ func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent
 		var roomid string
 		row.Scan(&roomid)
 
-		to_matrix <- types.MessageCreated{
-			Channel: types.MatrixRoom{
-				Id: roomid,
-			},
-			Content:     ev.Content,
-			Attachments: ev.Attachments,
-			From: types.MatrixUser{
-				MatrixId:        fmt.Sprintf("@_mtd_bot_%s:matrix.prushton.com", from.Id),
-				DisplayName:     from.Username,
-				PublicAvatarUrl: from.ProfileIconURL,
-			},
+		ev.Channel = types.MatrixRoom{
+			Id: roomid,
 		}
+
+		ev.From = types.MatrixUser{
+			MatrixId:        fmt.Sprintf("@_mtd_bot_%s:matrix.prushton.com", from.Id),
+			DisplayName:     from.Username,
+			PublicAvatarUrl: from.ProfileIconURL,
+		}
+
+		to_matrix <- ev
 
 	case types.Command:
 		channel, ok := ev.Channel.(types.DiscordChannel)
@@ -245,17 +244,17 @@ func actOnMatrix(event types.AgnosticEvent, to_discord chan types.AgnosticEvent,
 		row.Scan(&channelid)
 
 		// TODO: Dont redeclare the struct, modify fields in place
-		to_discord <- types.MessageCreated{
-			Channel: types.DiscordChannel{
-				Id: channelid,
-			},
-			Content:     ev.Content,
-			Attachments: ev.Attachments,
-			From: types.DiscordGhost{
-				Username:       from.DisplayName,
-				ProfileIconURL: from.PublicAvatarUrl,
-			},
+
+		ev.Channel = types.DiscordChannel{
+			Id: channelid,
 		}
+
+		ev.From = types.DiscordGhost{
+			Username:       from.DisplayName,
+			ProfileIconURL: from.PublicAvatarUrl,
+		}
+
+		to_discord <- ev
 
 	case types.Command:
 		room, ok := ev.Channel.(types.MatrixRoom)

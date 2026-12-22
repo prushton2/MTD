@@ -63,6 +63,7 @@ func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types
 			PublicAvatarUrl: avatar_url,
 		},
 		Content:     content.Body,
+		Reply:       nil,
 		Attachments: attachments,
 		Channel: types.MatrixRoom{
 			Id: string(m.RoomID),

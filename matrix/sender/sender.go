@@ -34,6 +34,10 @@ func SendMessageCreate(ev *types.MessageCreated, as *appservice.AppService, db *
 		log.Printf("set avatar: %v", err)
 	}
 
+	if ev.Reply != nil {
+		ev.Content = fmt.Sprintf("> %s\n> %s\n%s", ev.Reply.Username, ev.Reply.Content, ev.Content)
+	}
+
 	if ev.Content != "" {
 		if _, err := ghost.SendText(ctx, id.RoomID(room.Id), ev.Content); err != nil {
 			log.Printf("send as %s: %v", from.MatrixId, err)
