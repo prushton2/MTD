@@ -10,6 +10,7 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/appservice"
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/format"
 	"maunium.net/go/mautrix/id"
 	"prushton.com/mtd/types"
 )
@@ -35,11 +36,12 @@ func SendMessageCreate(ev *types.MessageCreated, as *appservice.AppService, db *
 	}
 
 	if ev.Reply != nil {
-		ev.Content = fmt.Sprintf("> %s\n> %s\n%s", ev.Reply.Username, ev.Reply.Content, ev.Content)
+		ev.Content = fmt.Sprintf("> **%s** \n> %s \n\n%s", ev.Reply.Username, ev.Reply.Content, ev.Content)
 	}
 
 	if ev.Content != "" {
-		if _, err := ghost.SendText(ctx, id.RoomID(room.Id), ev.Content); err != nil {
+		content := format.RenderMarkdown(ev.Content, true, false)
+		if _, err := ghost.SendMessageEvent(ctx, id.RoomID(room.Id), event.EventMessage, &content); err != nil {
 			log.Printf("send as %s: %v", from.MatrixId, err)
 		}
 	}

@@ -43,7 +43,7 @@ func SendMessageCreate(ev *types.MessageCreated, db *sql.DB, discord *discordgo.
 	}
 
 	if ev.Reply != nil {
-		ev.Content = fmt.Sprintf("> %s\n> %s\n%s", ev.Reply.Username, ev.Reply.Content, ev.Content)
+		ev.Content = fmt.Sprintf("> **%s** \n> %s \n%s", ev.Reply.Username, ev.Reply.Content, ev.Content)
 	}
 
 	_, err = discord.WebhookExecute(st.ID, st.Token, false, &discordgo.WebhookParams{
