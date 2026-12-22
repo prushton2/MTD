@@ -1,4 +1,4 @@
-package matrix
+package sender
 
 import (
 	"context"
@@ -17,7 +17,7 @@ import (
 var avatarClient = &http.Client{Timeout: 10 * time.Second}
 
 // mxcForAvatar uploads a Discord avatar to the homeserver, or reuses the earlier upload.
-func mxcForAvatar(ctx context.Context, ghost *appservice.IntentAPI, db *sql.DB, url string) (id.ContentURI, error) {
+func DiscordAvatarToMxc(ctx context.Context, ghost *appservice.IntentAPI, db *sql.DB, url string) (id.ContentURI, error) {
 	var cached string
 	err := db.QueryRowContext(ctx, "SELECT avatar_mxc FROM discord_avatars WHERE avatar_discord_url = $1", url).Scan(&cached)
 	if err == nil {

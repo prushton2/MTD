@@ -58,8 +58,8 @@ CREATE TABLE IF NOT EXISTS discord_avatars (
 		log.Fatal(err)
 	}
 
-	os.MkdirAll("cache/avatars", 0o644)
-	os.MkdirAll("cache/media", 0o644)
+	os.MkdirAll("cache/avatars", 0o755)
+	os.MkdirAll("cache/media", 0o755)
 	media := mediaserver.Start()
 
 	to_discord := make(chan types.AgnosticEvent, 64)
