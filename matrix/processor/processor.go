@@ -1,6 +1,7 @@
 package processor
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/appservice"
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 	"prushton.com/mtd/types"
 	"prushton.com/mtd/utils"
 )
@@ -59,8 +61,13 @@ func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types
 	var reply *types.Reply = nil
 
 	if replyID := msg.RelatesTo.GetNonFallbackReplyTo(); replyID != "" {
+		fallback := fetchReply(m.RoomID, replyID, cli)
+		content.Body = event.TrimReplyFallbackText(content.Body)
+
 		reply = &types.Reply{
-			EventId: replyID.String(),
+			EventId:         replyID.String(),
+			FallbackContent: fallback.FallbackContent,
+			FallbackSender:  fallback.FallbackSender,
 		}
 	}
 
@@ -100,5 +107,27 @@ func commandCreate(m *event.Event, avatar_url string) types.Command {
 		Channel: types.MatrixRoom{
 			Id: string(m.RoomID),
 		},
+	}
+}
+
+func fetchReply(roomid id.RoomID, replyid id.EventID, cli *mautrix.Client) *types.Reply {
+	evt, err := cli.GetEvent(context.Background(), roomid, replyid)
+	if err != nil {
+		fmt.Printf("Could not fetch replied-to event %s: %s\n", replyid, err)
+		return nil
+	}
+
+	// GetEvent only fills Content.VeryRaw; parse it so AsMessage() works
+	if err := evt.Content.ParseRaw(evt.Type); err != nil {
+		fmt.Printf("Could not parse replied-to event %s: %s\n", replyid, err)
+		return nil
+	}
+
+	msg := evt.Content.AsMessage()
+	return &types.Reply{
+
+		FallbackSender: evt.Sender.Localpart(),
+		// the message being replied to may itself be a reply with a fallback quote
+		FallbackContent: event.TrimReplyFallbackText(msg.Body),
 	}
 }

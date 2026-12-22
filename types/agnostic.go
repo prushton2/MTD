@@ -41,7 +41,9 @@ type Attachment struct {
 }
 
 type Reply struct {
-	EventId string
+	EventId         string
+	FallbackContent string
+	FallbackSender  string
 }
 
 type Event struct {

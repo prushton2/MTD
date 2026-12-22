@@ -49,10 +49,9 @@ func SendMessage(ev *types.Message, db *sql.DB, discord *discordgo.Session) {
 	regex := regexp.MustCompile(fmt.Sprintf(`@_mtd_bot_(\d+):%s`, regexp.QuoteMeta(os.Getenv("HOMESERVER_DOMAIN"))))
 	ev.Content = regex.ReplaceAllString(ev.Content, "<@${1}>")
 
-	// TODO: Implement replies on the discord side. Webhooks cant reply, so paste in the content or something idk
-	// if ev.Reply != nil {
-	// 	ev.Content = fmt.Sprintf("> **%s** \n> %s \n%s", ev.Reply.Username, ev.Reply.Content, ev.Content)
-	// }
+	if ev.Reply != nil {
+		ev.Content = fmt.Sprintf("> **%s** \n> %s \n%s", ev.Reply.FallbackSender, ev.Reply.FallbackContent, ev.Content)
+	}
 
 	event, err := discord.WebhookExecute(st.ID, st.Token, true, &discordgo.WebhookParams{
 		Content:   ev.Content,
