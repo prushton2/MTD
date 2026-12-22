@@ -37,6 +37,16 @@ func Init_thread(to_matrix chan types.AgnosticEvent, fr_matrix chan types.Agnost
 		fr_matrix <- processor.Process(evt, as, db)
 	})
 
+	ep.On(event.StateMember, func(ctx context.Context, evt *event.Event) {
+		if evt.GetStateKey() == as.BotClient().UserID.String() &&
+			evt.Content.AsMember().Membership == event.MembershipInvite {
+			// evt.Sender is the inviter, evt.RoomID is the room
+			if _, err := as.BotClient().JoinRoomByID(ctx, evt.RoomID); err != nil {
+				log.Printf("failed to join %s: %v", evt.RoomID, err)
+			}
+		}
+	})
+
 	go ep.Start(context.Background())
 	go as.Start() // runs the HTTP server Synapse pushes to
 
