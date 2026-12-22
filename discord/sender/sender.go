@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"os"
+	"regexp"
 
 	"github.com/bwmarrin/discordgo"
 	"prushton.com/mtd/types"
@@ -41,6 +43,10 @@ func SendMessageCreate(ev *types.MessageCreated, db *sql.DB, discord *discordgo.
 			Reader:      bytes.NewReader(attachment.Data),
 		})
 	}
+
+	// Turn mentions of bridged Discord ghosts (@_mtd_bot_<id>:domain) into Discord mentions (<@id>)
+	regex := regexp.MustCompile(fmt.Sprintf(`@_mtd_bot_(\d+):%s`, regexp.QuoteMeta(os.Getenv("HOMESERVER_DOMAIN"))))
+	ev.Content = regex.ReplaceAllString(ev.Content, "<@${1}>")
 
 	if ev.Reply != nil {
 		ev.Content = fmt.Sprintf("> **%s** \n> %s \n%s", ev.Reply.Username, ev.Reply.Content, ev.Content)
