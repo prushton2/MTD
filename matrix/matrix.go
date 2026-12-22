@@ -68,8 +68,8 @@ loop:
 			room, _ := ev.Channel.(types.MatrixRoom)
 
 			bot.SendText(context.Background(), id.RoomID(room.Id), ev.Content)
-		case types.MessageCreated:
-			sender.SendMessageCreate(&ev, as, db)
+		case types.Message:
+			sender.SendMessage(&ev, as, db)
 		}
 	}
 

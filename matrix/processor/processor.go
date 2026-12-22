@@ -36,7 +36,7 @@ func Process(m *event.Event, as *appservice.AppService, db *sql.DB) types.Agnost
 	return messageCreate(m, public_avatar_url, as.BotClient())
 }
 
-func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types.MessageCreated {
+func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types.Message {
 	var content struct {
 		Body string `json:"body"`
 	}
@@ -65,7 +65,10 @@ func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types
 		content.Body = event.TrimReplyFallbackText(content.Body)
 	}
 
-	return types.MessageCreated{
+	return types.Message{
+		Event: types.Event{
+			EventId: string(m.ID),
+		},
 		From: types.MatrixUser{
 			MatrixId:        m.Sender.String(),
 			DisplayName:     m.Sender.Localpart(),

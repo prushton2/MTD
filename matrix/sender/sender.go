@@ -15,7 +15,7 @@ import (
 	"prushton.com/mtd/types"
 )
 
-func SendMessageCreate(ev *types.MessageCreated, as *appservice.AppService, db *sql.DB) {
+func SendMessage(ev *types.Message, as *appservice.AppService, db *sql.DB) {
 	ctx := context.Background()
 
 	room, _ := ev.Channel.(types.MatrixRoom)
@@ -41,26 +41,38 @@ func SendMessageCreate(ev *types.MessageCreated, as *appservice.AppService, db *
 
 	if ev.Content != "" {
 		content := format.RenderMarkdown(ev.Content, true, false)
-		if _, err := ghost.SendMessageEvent(ctx, id.RoomID(room.Id), event.EventMessage, &content); err != nil {
+		res, err := ghost.SendMessageEvent(ctx, id.RoomID(room.Id), event.EventMessage, &content)
+		if err != nil {
 			log.Printf("send as %s: %v", from.MatrixId, err)
+		}
+
+		_, err = db.ExecContext(context.Background(), "INSERT INTO message_registry (matrix_message_id, discord_message_id, bridge_id) VALUES ($1, $2, $3)", res.EventID, ev.Event.EventId, ev.Event.BridgeId)
+		if err != nil {
+			log.Printf("Could not register message: %s", err)
 		}
 	}
 
 	for _, attachment := range ev.Attachments {
-		if err := sendAttachment(ctx, ghost, id.RoomID(room.Id), attachment); err != nil {
+		res, err := sendAttachment(ctx, ghost, id.RoomID(room.Id), attachment)
+		if err != nil {
 			log.Printf("send attachment %s: %v", attachment.Filename, err)
+		}
+
+		_, err = db.ExecContext(context.Background(), "INSERT INTO message_registry (matrix_message_id, discord_message_id, bridge_id) VALUES ($1, $2, $3)", res.EventID, ev.Event.EventId, ev.Event.BridgeId)
+		if err != nil {
+			log.Printf("Could not register message: %s", err)
 		}
 	}
 }
 
-func sendAttachment(ctx context.Context, ghost *appservice.IntentAPI, roomID id.RoomID, a types.Attachment) error {
+func sendAttachment(ctx context.Context, ghost *appservice.IntentAPI, roomID id.RoomID, a types.Attachment) (*mautrix.RespSendEvent, error) {
 	up, err := ghost.UploadMedia(ctx, mautrix.ReqUploadMedia{
 		ContentBytes: a.Data,
 		ContentType:  a.ContentType,
 		FileName:     a.Filename,
 	})
 	if err != nil {
-		return fmt.Errorf("upload: %w", err)
+		return nil, fmt.Errorf("upload: %w", err)
 	}
 
 	msgType := event.MsgFile
@@ -73,7 +85,7 @@ func sendAttachment(ctx context.Context, ghost *appservice.IntentAPI, roomID id.
 		msgType = event.MsgAudio
 	}
 
-	_, err = ghost.SendMessageEvent(ctx, roomID, event.EventMessage, &event.MessageEventContent{
+	res, err := ghost.SendMessageEvent(ctx, roomID, event.EventMessage, &event.MessageEventContent{
 		MsgType:  msgType,
 		Body:     a.Filename,
 		FileName: a.Filename,
@@ -83,5 +95,5 @@ func sendAttachment(ctx context.Context, ghost *appservice.IntentAPI, roomID id.
 			Size:     len(a.Data),
 		},
 	})
-	return err
+	return res, err
 }

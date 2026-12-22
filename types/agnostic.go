@@ -2,7 +2,8 @@ package types
 
 type AgnosticEvent interface{ AgnosticEvent() }
 
-type MessageCreated struct {
+type Message struct {
+	Event       Event
 	From        User
 	Content     string
 	Reply       *Reply
@@ -27,7 +28,7 @@ type DiscordDeleteWebhook struct {
 
 type Kill struct{}
 
-func (MessageCreated) AgnosticEvent()       {}
+func (Message) AgnosticEvent()              {}
 func (SelfMessage) AgnosticEvent()          {}
 func (Command) AgnosticEvent()              {}
 func (DiscordDeleteWebhook) AgnosticEvent() {}
@@ -42,4 +43,9 @@ type Attachment struct {
 type Reply struct {
 	Username string
 	Content  string
+}
+
+type Event struct {
+	EventId  string
+	BridgeId string
 }

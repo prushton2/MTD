@@ -40,12 +40,7 @@ CREATE TABLE IF NOT EXISTS bridges (
 	matrix_room_id     TEXT NOT NULL,
 	discord_webhook_id TEXT NOT NULL,
 	approved           INTEGER NOT NULL
-) STRICT;`)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	_, err = db.ExecContext(context.Background(), `
+) STRICT;
 CREATE TABLE IF NOT EXISTS matrix_users (
 	user_id     TEXT PRIMARY KEY,
 	avatar_mxc  TEXT
@@ -53,7 +48,13 @@ CREATE TABLE IF NOT EXISTS matrix_users (
 CREATE TABLE IF NOT EXISTS discord_avatars (
 	avatar_discord_url TEXT PRIMARY KEY,
 	avatar_mxc TEXT NOT NULL
-) STRICT;`)
+) STRICT;
+CREATE TABLE IF NOT EXISTS message_registry (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	matrix_message_id TEXT,
+	discord_message_id TEXT,
+	bridge_id TEXT
+);`)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -103,15 +104,15 @@ loop:
 
 func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent, to_matrix chan types.AgnosticEvent, db *sql.DB) {
 	switch ev := event.(type) {
-	case types.MessageCreated:
+	case types.Message:
 		channel, ok1 := ev.Channel.(types.DiscordChannel)
 		from, ok2 := ev.From.(types.DiscordUser)
 		if !ok1 || !ok2 {
 			break
 		}
 
-		var id string
-		err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id).Scan(&id)
+		var bridge_id string
+		err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id).Scan(&bridge_id)
 		if errors.Is(err, sql.ErrNoRows) {
 			break
 		} else if err != nil {
@@ -121,6 +122,8 @@ func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent
 		row := db.QueryRow("SELECT matrix_room_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id)
 		var roomid string
 		row.Scan(&roomid)
+
+		ev.Event.BridgeId = bridge_id
 
 		ev.Channel = types.MatrixRoom{
 			Id: roomid,
@@ -224,15 +227,15 @@ func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent
 
 func actOnMatrix(event types.AgnosticEvent, to_discord chan types.AgnosticEvent, to_matrix chan types.AgnosticEvent, db *sql.DB) {
 	switch ev := event.(type) {
-	case types.MessageCreated:
+	case types.Message:
 		room, ok1 := ev.Channel.(types.MatrixRoom)
 		from, ok2 := ev.From.(types.MatrixUser)
 		if !ok1 || !ok2 {
 			break
 		}
 
-		var id string
-		err := db.QueryRow("SELECT id FROM bridges WHERE matrix_room_id = $1 AND approved = 1", room.Id).Scan(&id)
+		var bridge_id string
+		err := db.QueryRow("SELECT id FROM bridges WHERE matrix_room_id = $1 AND approved = 1", room.Id).Scan(&bridge_id)
 		if errors.Is(err, sql.ErrNoRows) {
 			break
 		} else if err != nil {
@@ -243,7 +246,7 @@ func actOnMatrix(event types.AgnosticEvent, to_discord chan types.AgnosticEvent,
 		var channelid string
 		row.Scan(&channelid)
 
-		// TODO: Dont redeclare the struct, modify fields in place
+		ev.Event.BridgeId = bridge_id
 
 		ev.Channel = types.DiscordChannel{
 			Id: channelid,

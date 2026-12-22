@@ -68,8 +68,8 @@ loop:
 				ev.Content,
 			)
 
-		case types.MessageCreated:
-			sender.SendMessageCreate(&ev, db, discord)
+		case types.Message:
+			sender.SendMessage(&ev, db, discord)
 
 		}
 	}
