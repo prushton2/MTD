@@ -43,13 +43,16 @@ func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types
 	}
 
 	attachments := make([]types.Attachment, 0)
-	if m.Content.AsMessage().MsgType.IsMedia() {
-		url, err := utils.SaveMxcUrlToMedia(string(m.Content.AsMessage().URL), cli)
+	msg := m.Content.AsMessage()
+	if msg.MsgType.IsMedia() {
+		data, err := utils.DownloadMxcUrl(string(msg.URL), cli)
 		if err != nil {
 			fmt.Printf("Error saving image: %s\n", err)
 		}
 		attachments = append(attachments, types.Attachment{
-			Url: url,
+			Filename:    msg.FileName,
+			ContentType: msg.Info.MimeType,
+			Data:        data,
 		})
 	}
 

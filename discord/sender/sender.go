@@ -1,8 +1,8 @@
 package sender
 
 import (
+	"bytes"
 	"database/sql"
-	"fmt"
 	"log"
 
 	"github.com/bwmarrin/discordgo"
@@ -31,15 +31,21 @@ func SendMessageCreate(ev *types.MessageCreated, db *sql.DB, discord *discordgo.
 		}
 	}
 
-	var attachments string = ""
-	for attachment := range ev.Attachments {
-		attachments = fmt.Sprintf("%s ", ev.Attachments[attachment].Url)
+	var attachments []*discordgo.File = make([]*discordgo.File, 0)
+	for i := range ev.Attachments {
+		attachment := ev.Attachments[i]
+		attachments = append(attachments, &discordgo.File{
+			Name:        attachment.Filename,
+			ContentType: attachment.ContentType,
+			Reader:      bytes.NewReader(attachment.Data),
+		})
 	}
 
 	_, err = discord.WebhookExecute(st.ID, st.Token, false, &discordgo.WebhookParams{
-		Content:   ev.Content + "\n" + attachments,
+		Content:   ev.Content,
 		Username:  from.Username,
 		AvatarURL: from.ProfileIconURL,
+		Files:     attachments,
 	})
 
 	if err != nil {

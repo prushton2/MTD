@@ -12,6 +12,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 	"prushton.com/mtd/matrix/processor"
+	"prushton.com/mtd/matrix/sender"
 	"prushton.com/mtd/types"
 )
 
@@ -58,7 +59,7 @@ loop:
 
 			bot.SendText(context.Background(), id.RoomID(room.Id), ev.Content)
 		case types.MessageCreated:
-
+			sender.SendMessageCreate(&ev, as, db)
 		}
 	}
 

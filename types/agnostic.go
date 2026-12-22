@@ -33,5 +33,7 @@ func (DiscordDeleteWebhook) AgnosticEvent() {}
 func (Kill) AgnosticEvent()                 {}
 
 type Attachment struct {
-	Url string
+	Filename    string
+	ContentType string
+	Data        []byte
 }
