@@ -127,7 +127,7 @@ func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent
 		}
 
 		ev.From = types.MatrixUser{
-			MatrixId:        fmt.Sprintf("@_mtd_bot_%s:matrix.prushton.com", from.Id),
+			MatrixId:        fmt.Sprintf("@_mtd_bot_%s:%s", from.Id, os.Getenv("HOMESERVER_DOMAIN")),
 			DisplayName:     from.Username,
 			PublicAvatarUrl: from.ProfileIconURL,
 		}
