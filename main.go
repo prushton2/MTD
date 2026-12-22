@@ -168,8 +168,8 @@ func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent
 				Content: "Bridge request approved",
 			}
 		case "unbridge":
-			var id string
-			err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id).Scan(&id)
+			var bridge_id string
+			err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id).Scan(&bridge_id)
 			if errors.Is(err, sql.ErrNoRows) {
 				// no row, break
 				to_discord <- types.SelfMessage{
@@ -190,6 +190,11 @@ func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent
 			}
 
 			_, err = db.Exec("DELETE FROM bridges WHERE discord_channel_id = $1", channel.Id)
+			if err != nil {
+				log.Fatal(err)
+			}
+
+			_, err = db.Exec("DELETE FROM message_registry WHERE bridge_id = $1", bridge_id)
 			if err != nil {
 				log.Fatal(err)
 			}

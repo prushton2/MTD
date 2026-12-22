@@ -41,8 +41,7 @@ type Attachment struct {
 }
 
 type Reply struct {
-	Username string
-	Content  string
+	EventId string
 }
 
 type Event struct {

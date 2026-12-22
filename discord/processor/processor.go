@@ -46,8 +46,7 @@ func messageCreate(m *discordgo.MessageCreate) types.Message {
 	var reply *types.Reply = nil
 	if m.Type == 19 {
 		reply = &types.Reply{
-			Content:  m.ReferencedMessage.Content,
-			Username: m.ReferencedMessage.Author.Username,
+			EventId: m.ReferencedMessage.ID,
 		}
 	}
 

@@ -35,12 +35,22 @@ func SendMessage(ev *types.Message, as *appservice.AppService, db *sql.DB) {
 		log.Printf("set avatar: %v", err)
 	}
 
-	if ev.Reply != nil {
-		ev.Content = fmt.Sprintf("> **%s** \n> %s \n\n%s", ev.Reply.Username, ev.Reply.Content, ev.Content)
-	}
+	// 	ev.Content = fmt.Sprintf("> **%s** \n> %s \n\n%s", ev.Reply.Username, ev.Reply.Content, ev.Content)
+	// }
 
 	if ev.Content != "" {
 		content := format.RenderMarkdown(ev.Content, true, false)
+		if ev.Reply != nil {
+			// ev.Reply.EventId is the discord message id; find the matrix event it was bridged as.
+			// A discord message with attachments maps to several matrix events, so take the first.
+			var matrixReplyId string
+			err := db.QueryRowContext(ctx, "SELECT matrix_message_id FROM message_registry WHERE discord_message_id = $1 AND bridge_id = $2 ORDER BY id LIMIT 1", ev.Reply.EventId, ev.Event.BridgeId).Scan(&matrixReplyId)
+			if err != nil {
+				log.Printf("lookup reply target %s: %v", ev.Reply.EventId, err)
+			} else {
+				content.GetRelatesTo().SetReplyTo(id.EventID(matrixReplyId))
+			}
+		}
 		res, err := ghost.SendMessageEvent(ctx, id.RoomID(room.Id), event.EventMessage, &content)
 		if err != nil {
 			log.Printf("send as %s: %v", from.MatrixId, err)
