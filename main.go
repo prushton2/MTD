@@ -226,7 +226,7 @@ func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent
 				log.Fatal(err)
 			}
 
-			_, err = db.Exec("DELETE FROM bridges WHERE discord_channel_id = $1", channel.Id)
+			_, err = db.Exec("DELETE FROM bridges WHERE discord_channel_id = $1 AND approved = 0", channel.Id)
 			if err != nil {
 				log.Fatal(err)
 			}
@@ -289,8 +289,19 @@ func actOnMatrix(event types.AgnosticEvent, to_discord chan types.AgnosticEvent,
 
 		discord_channel_id := ev.Args[2]
 
-		//TODO Perm check
-		_, err := db.Exec("INSERT INTO bridges VALUES ($1, $2, $3, $4, 0)", uuid.NewV4(), discord_channel_id, room.Id, "")
+		var row string
+		err := db.QueryRow("SELECT * FROM bridges WHERE discord_channel_id = $1", discord_channel_id).Scan(&row)
+		if !errors.Is(err, sql.ErrNoRows) {
+			to_matrix <- types.SelfMessage{
+				Channel: room,
+				Content: "This Discord channel is already bridged.",
+			}
+		}
+		if err != nil {
+			fmt.Println(err)
+		}
+
+		_, err = db.Exec("INSERT INTO bridges VALUES ($1, $2, $3, $4, 0)", uuid.NewV4(), discord_channel_id, room.Id, "")
 		if err != nil {
 			log.Fatal(err)
 		}

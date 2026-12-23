@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -21,8 +22,19 @@ func SendMessage(ev *types.Message, db *sql.DB, discord *discordgo.Session) {
 	var discord_webhook_id string
 	row.Scan(&discord_webhook_id)
 
-	st, err := discord.Webhook(discord_webhook_id)
-	if err != nil {
+	var st *discordgo.Webhook
+	var err error
+	if discord_webhook_id != "" {
+		st, err = discord.Webhook(discord_webhook_id)
+		var restErr *discordgo.RESTError
+		if err != nil && !(errors.As(err, &restErr) && restErr.Message != nil && restErr.Message.Code == discordgo.ErrCodeUnknownWebhook) {
+			log.Printf("could not fetch webhook %s: %s", discord_webhook_id, err)
+			return
+		}
+	}
+
+	// Only create a new webhook if none is stored or the stored one no longer exists
+	if st == nil {
 		st, err = discord.WebhookCreate(channel.Id, "mtd", "")
 		if err != nil {
 			log.Printf("could not create webhook in channel %s: %s", channel.Id, err)
