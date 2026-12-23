@@ -294,7 +294,7 @@ func actOnMatrix(event types.AgnosticEvent, to_discord chan types.AgnosticEvent,
 		if !errors.Is(err, sql.ErrNoRows) {
 			to_matrix <- types.SelfMessage{
 				Channel: room,
-				Content: "This Discord channel is already bridged.",
+				Content: "This Discord channel or Matrix room is already bridged.",
 			}
 			break
 		}
