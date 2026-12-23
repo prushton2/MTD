@@ -46,6 +46,10 @@ func Process(m *event.Event, as *appservice.AppService, db *sql.DB) types.Agnost
 		fmt.Printf("Could not get avatar url %s\n", err)
 	}
 
+	if originalID := m.Content.AsMessage().RelatesTo.GetReplaceID(); originalID != "" {
+		return editCreate(m, originalID, as.BotClient())
+	}
+
 	return messageCreate(m, public_avatar_url, as.BotClient())
 }
 
@@ -98,20 +102,6 @@ func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types
 		}
 	}
 
-	if originalID := msg.RelatesTo.GetReplaceID(); originalID != "" {
-		newBody := strings.TrimPrefix(msg.Body, "* ")
-		if msg.NewContent != nil {
-			newBody = msg.NewContent.Body
-		}
-
-		return types.Edit{
-			EventToEdit: types.Event{
-				EventId: originalID.String(),
-			},
-			NewContent: newBody,
-		}
-	}
-
 	return types.Message{
 		Event: types.Event{
 			EventId: string(m.ID),
@@ -127,6 +117,28 @@ func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types
 		Channel: types.MatrixRoom{
 			Id: string(m.RoomID),
 		},
+	}
+}
+
+func editCreate(m *event.Event, originalID id.EventID, cli *mautrix.Client) types.AgnosticEvent {
+	// Only the original sender may edit, and the original must be in this room
+	original, err := cli.GetEvent(context.Background(), m.RoomID, originalID)
+	if err != nil {
+		fmt.Printf("Could not fetch edited event %s: %s\n", originalID, err)
+		return types.NilEvent{}
+	}
+	if original.Sender != m.Sender {
+		return types.NilEvent{}
+	}
+
+	msg := m.Content.AsMessage()
+	newBody := strings.TrimPrefix(msg.Body, "* ")
+	if msg.NewContent != nil {
+		newBody = msg.NewContent.Body
+	}
+	return types.Edit{
+		EventToEdit: types.Event{EventId: originalID.String()},
+		NewContent:  newBody,
 	}
 }
 
