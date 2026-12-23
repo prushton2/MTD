@@ -167,7 +167,7 @@ func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent
 				log.Fatal(err)
 			}
 
-			_, err = db.Exec("UPDATE bridges SET approved = 1 WHERE discord_channel_id = $1", channel.Id)
+			_, err = db.Exec("UPDATE bridges SET approved = 1 WHERE discord_channel_id = $1 AND approved = 0 LIMIT 1", channel.Id)
 			if err != nil {
 				log.Fatal(err)
 			}
@@ -290,12 +290,13 @@ func actOnMatrix(event types.AgnosticEvent, to_discord chan types.AgnosticEvent,
 		discord_channel_id := ev.Args[2]
 
 		var row string
-		err := db.QueryRow("SELECT * FROM bridges WHERE discord_channel_id = $1", discord_channel_id).Scan(&row)
+		err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1", discord_channel_id).Scan(&row)
 		if !errors.Is(err, sql.ErrNoRows) {
 			to_matrix <- types.SelfMessage{
 				Channel: room,
 				Content: "This Discord channel is already bridged.",
 			}
+			break
 		}
 		if err != nil {
 			fmt.Println(err)

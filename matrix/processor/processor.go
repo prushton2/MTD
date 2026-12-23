@@ -17,14 +17,6 @@ import (
 )
 
 func Process(m *event.Event, as *appservice.AppService, db *sql.DB) types.AgnosticEvent {
-	var bridge_id string
-	err := db.QueryRow("SELECT id FROM bridges WHERE matrix_room_id = $1 AND approved = 1", string(m.RoomID)).Scan(&bridge_id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return types.NilEvent{}
-	} else if err != nil {
-		fmt.Println(err)
-	}
-
 	// Ensure body is parseable
 	var content struct {
 		Body string `json:"body"`
@@ -40,6 +32,14 @@ func Process(m *event.Event, as *appservice.AppService, db *sql.DB) types.Agnost
 
 	if strings.HasPrefix(content.Body, "!mtd") {
 		return commandCreate(m, public_avatar_url, as)
+	}
+
+	var bridge_id string
+	err = db.QueryRow("SELECT id FROM bridges WHERE matrix_room_id = $1 AND approved = 1", string(m.RoomID)).Scan(&bridge_id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return types.NilEvent{}
+	} else if err != nil {
+		fmt.Println(err)
 	}
 
 	return messageCreate(m, public_avatar_url, as.BotClient())
@@ -60,9 +60,15 @@ func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types
 		if err != nil {
 			fmt.Printf("Error saving image: %s\n", err)
 		}
+
+		mimeType := "application/octet-stream"
+		if msg.Info != nil && msg.Info.MimeType != "" {
+			mimeType = msg.Info.MimeType
+		}
+
 		attachments = append(attachments, types.Attachment{
 			Filename:    msg.FileName,
-			ContentType: msg.Info.MimeType,
+			ContentType: mimeType,
 			Data:        data,
 		})
 	}
@@ -71,6 +77,12 @@ func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types
 
 	if replyID := msg.RelatesTo.GetNonFallbackReplyTo(); replyID != "" {
 		fallback := fetchReply(m.RoomID, replyID, cli)
+		if fallback == nil {
+			fallback = &types.Reply{
+				FallbackContent: "",
+				FallbackSender:  "",
+			}
+		}
 		content.Body = event.TrimReplyFallbackText(content.Body)
 
 		reply = &types.Reply{
