@@ -10,16 +10,15 @@ import (
 	"prushton.com/mtd/types"
 )
 
-func Process(m *discordgo.MessageCreate) types.AgnosticEvent {
+func Process(m *discordgo.MessageCreate, s *discordgo.Session) types.AgnosticEvent {
 	if strings.HasPrefix(m.Content, "!mtd") {
-		return commandCreate(m)
+		return commandCreate(m, s)
 	}
 
 	return messageCreate(m)
 }
 
 func messageCreate(m *discordgo.MessageCreate) types.Message {
-
 	var attachments []types.Attachment = make([]types.Attachment, 0)
 	for i := range m.Attachments {
 		attachment := m.Attachments[i]
@@ -60,6 +59,7 @@ func messageCreate(m *discordgo.MessageCreate) types.Message {
 			Username:       m.Author.Username,
 			ProfileIconURL: m.Author.AvatarURL("256"),
 			Id:             m.Author.ID,
+			IsAdmin:        false,
 		},
 		Content:     m.Content,
 		Reply:       reply,
@@ -70,12 +70,16 @@ func messageCreate(m *discordgo.MessageCreate) types.Message {
 	}
 }
 
-func commandCreate(m *discordgo.MessageCreate) types.Command {
+func commandCreate(m *discordgo.MessageCreate, s *discordgo.Session) types.Command {
+	perms, err := s.UserChannelPermissions(m.Author.ID, m.ChannelID)
+	isAdmin := err == nil && perms&discordgo.PermissionAdministrator != 0
+
 	return types.Command{
 		From: types.DiscordUser{
 			Username:       m.Author.Username,
 			ProfileIconURL: m.Author.AvatarURL("256"),
 			Id:             m.Author.ID,
+			IsAdmin:        isAdmin,
 		},
 		Args: strings.Split(m.Content, " "),
 		Channel: types.DiscordChannel{

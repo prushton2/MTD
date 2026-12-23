@@ -139,11 +139,19 @@ func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent
 
 	case types.Command:
 		channel, ok := ev.Channel.(types.DiscordChannel)
-		if !ok || len(ev.Args) < 2 {
+		from, ok2 := ev.From.(types.DiscordUser)
+		if !ok || !ok2 || len(ev.Args) < 2 {
 			break
 		}
 
-		//TODO Perm check
+		if !from.IsAdmin {
+			to_discord <- types.SelfMessage{
+				Channel: channel,
+				Content: "You do not have adequate power (Administrator)",
+			}
+			break
+		}
+
 		switch ev.Args[1] {
 		case "approve":
 			var id string
@@ -266,7 +274,16 @@ func actOnMatrix(event types.AgnosticEvent, to_discord chan types.AgnosticEvent,
 
 	case types.Command:
 		room, ok := ev.Channel.(types.MatrixRoom)
-		if !ok || len(ev.Args) < 3 || ev.Args[1] != "bridge" {
+		from, ok2 := ev.From.(types.MatrixUser)
+		if !ok || !ok2 || len(ev.Args) < 3 || ev.Args[1] != "bridge" {
+			break
+		}
+
+		if from.PowerLevel < 100 {
+			to_matrix <- types.SelfMessage{
+				Channel: room,
+				Content: "You do not have an adequate power level (>= 100)",
+			}
 			break
 		}
 

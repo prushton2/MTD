@@ -30,7 +30,7 @@ func Process(m *event.Event, as *appservice.AppService, db *sql.DB) types.Agnost
 	}
 
 	if strings.HasPrefix(content.Body, "!mtd") {
-		return commandCreate(m, public_avatar_url)
+		return commandCreate(m, public_avatar_url, as)
 	}
 
 	return messageCreate(m, public_avatar_url, as.BotClient())
@@ -89,7 +89,7 @@ func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types
 	}
 }
 
-func commandCreate(m *event.Event, avatar_url string) types.Command {
+func commandCreate(m *event.Event, avatar_url string, as *appservice.AppService) types.Command {
 	var content struct {
 		Body string `json:"body"`
 	}
@@ -97,11 +97,20 @@ func commandCreate(m *event.Event, avatar_url string) types.Command {
 		fmt.Println("failed to parse message content:", err)
 	}
 
+	powerLevel := 0
+	pl, err := as.BotIntent().PowerLevels(context.Background(), m.RoomID)
+	if err != nil {
+		fmt.Printf("Could not get power levels for %s: %s\n", m.RoomID, err)
+	} else {
+		powerLevel = pl.GetUserLevel(m.Sender)
+	}
+
 	return types.Command{
 		From: types.MatrixUser{
 			MatrixId:        m.Sender.String(),
 			DisplayName:     m.Sender.Localpart(),
 			PublicAvatarUrl: avatar_url,
+			PowerLevel:      powerLevel,
 		},
 		Args: strings.Split(content.Body, " "),
 		Channel: types.MatrixRoom{

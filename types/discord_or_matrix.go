@@ -6,12 +6,14 @@ type DiscordUser struct {
 	Username       string
 	ProfileIconURL string
 	Id             string
+	IsAdmin        bool
 }
 
 type MatrixUser struct {
 	MatrixId        string
 	DisplayName     string
 	PublicAvatarUrl string
+	PowerLevel      int
 }
 
 type DiscordGhost struct {
