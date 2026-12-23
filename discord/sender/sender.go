@@ -111,9 +111,8 @@ func EditMessage(ev *types.Edit, db *sql.DB, discord *discordgo.Session) {
 	}
 }
 
-var ghostMention = regexp.MustCompile(fmt.Sprintf(`@_mtd_bot_(\d+):%s`, regexp.QuoteMeta(os.Getenv("HOMESERVER_DOMAIN"))))
-
 // Turn mentions of bridged Discord ghosts (@_mtd_bot_<id>:domain) into Discord mentions (<@id>)
 func convertMentions(s string) string {
+	var ghostMention = regexp.MustCompile(fmt.Sprintf(`@_mtd_bot_(\d+):%s`, regexp.QuoteMeta(os.Getenv("HOMESERVER_DOMAIN"))))
 	return ghostMention.ReplaceAllString(s, "<@${1}>")
 }
