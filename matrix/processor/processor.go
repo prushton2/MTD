@@ -25,21 +25,25 @@ func Process(m *event.Event, as *appservice.AppService, db *sql.DB) types.Agnost
 		fmt.Println("failed to parse message content:", err)
 	}
 
-	public_avatar_url, err := CacheMatrixAvatar(as.BotClient(), db, m.Sender)
-	if err != nil {
-		fmt.Printf("Could not get avatar url %s\n", err)
-	}
-
 	if strings.HasPrefix(content.Body, "!mtd") {
+		public_avatar_url, err := CacheMatrixAvatar(as.BotClient(), db, m.Sender)
+		if err != nil {
+			fmt.Printf("Could not get avatar url %s\n", err)
+		}
 		return commandCreate(m, public_avatar_url, as)
 	}
 
 	var bridge_id string
-	err = db.QueryRow("SELECT id FROM bridges WHERE matrix_room_id = $1 AND approved = 1", string(m.RoomID)).Scan(&bridge_id)
+	err := db.QueryRow("SELECT id FROM bridges WHERE matrix_room_id = $1 AND approved = 1", string(m.RoomID)).Scan(&bridge_id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return types.NilEvent{}
 	} else if err != nil {
 		fmt.Println(err)
+	}
+
+	public_avatar_url, err := CacheMatrixAvatar(as.BotClient(), db, m.Sender)
+	if err != nil {
+		fmt.Printf("Could not get avatar url %s\n", err)
 	}
 
 	return messageCreate(m, public_avatar_url, as.BotClient())
