@@ -22,7 +22,14 @@ func Init_thread(to_discord chan types.AgnosticEvent, fr_discord chan types.Agno
 		if m.Author.ID == s.State.User.ID || m.WebhookID != "" {
 			return
 		}
-		fr_discord <- processor.Process(m, s, db)
+		fr_discord <- processor.ProcessCreate(m, s, db)
+	})
+
+	discord.AddHandler(func(s *discordgo.Session, m *discordgo.MessageUpdate) {
+		if m.Author == nil || m.Author.ID == s.State.User.ID || m.WebhookID != "" || m.EditedTimestamp == nil {
+			return
+		}
+		fr_discord <- processor.ProcessEdit(m, s, db)
 	})
 
 	discord.AddHandler(func(s *discordgo.Session, m *discordgo.MessageDelete) {
@@ -38,10 +45,6 @@ func Init_thread(to_discord chan types.AgnosticEvent, fr_discord chan types.Agno
 	})
 
 	discord.AddHandler(func(s *discordgo.Session, m *discordgo.MessageReactionRemove) {
-		// fr_discord <- processor.Process(m)
-	})
-
-	discord.AddHandler(func(s *discordgo.Session, m *discordgo.InteractionCreate) {
 		// fr_discord <- processor.Process(m)
 	})
 
@@ -70,6 +73,9 @@ loop:
 
 		case types.Message:
 			sender.SendMessage(&ev, db, discord)
+
+		case types.Edit:
+			sender.EditMessage(&ev, db, discord)
 
 		}
 	}

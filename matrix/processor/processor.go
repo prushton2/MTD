@@ -49,7 +49,7 @@ func Process(m *event.Event, as *appservice.AppService, db *sql.DB) types.Agnost
 	return messageCreate(m, public_avatar_url, as.BotClient())
 }
 
-func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types.Message {
+func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types.AgnosticEvent {
 	var content struct {
 		Body string `json:"body"`
 	}
@@ -93,6 +93,20 @@ func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types
 			EventId:         replyID.String(),
 			FallbackContent: fallback.FallbackContent,
 			FallbackSender:  fallback.FallbackSender,
+		}
+	}
+
+	if originalID := msg.RelatesTo.GetReplaceID(); originalID != "" {
+		newBody := strings.TrimPrefix(msg.Body, "* ")
+		if msg.NewContent != nil {
+			newBody = msg.NewContent.Body
+		}
+
+		return types.Edit{
+			EventToEdit: types.Event{
+				EventId: originalID.String(),
+			},
+			NewContent: newBody,
 		}
 	}
 

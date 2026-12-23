@@ -109,3 +109,33 @@ func sendAttachment(ctx context.Context, ghost *appservice.IntentAPI, roomID id.
 	})
 	return res, err
 }
+
+func EditMessage(ev *types.Edit, as *appservice.AppService, db *sql.DB) {
+	ctx := context.Background()
+	originalID := id.EventID(ev.EventToEdit.EventId)
+
+	var roomID string
+	if err := db.QueryRowContext(ctx, "SELECT matrix_room_id FROM bridges WHERE id = $1", ev.EventToEdit.BridgeId).Scan(&roomID); err != nil {
+		log.Printf("edit: lookup room for bridge %s: %v", ev.EventToEdit.BridgeId, err)
+		return
+	}
+
+	// Matrix only honours an edit from the original sender, so find which ghost posted it.
+	original, err := as.BotClient().GetEvent(ctx, id.RoomID(roomID), originalID)
+	if err != nil {
+		log.Printf("edit: fetch original %s: %v", originalID, err)
+		return
+	}
+	ghost := as.Intent(original.Sender)
+	if ghost == nil {
+		log.Printf("edit: %s is not one of our ghosts", original.Sender)
+		return
+	}
+
+	content := format.RenderMarkdown(ev.NewContent, true, false)
+	content.SetEdit(originalID) // moves content into m.new_content, adds "* " fallback and m.replace
+
+	if _, err := ghost.SendMessageEvent(ctx, id.RoomID(roomID), event.EventMessage, &content); err != nil {
+		log.Printf("edit: send as %s: %v", original.Sender, err)
+	}
+}

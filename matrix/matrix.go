@@ -66,10 +66,13 @@ loop:
 			break loop
 		case types.SelfMessage:
 			room, _ := ev.Channel.(types.MatrixRoom)
-
 			bot.SendText(context.Background(), id.RoomID(room.Id), ev.Content)
+
 		case types.Message:
 			sender.SendMessage(&ev, as, db)
+
+		case types.Edit:
+			sender.EditMessage(&ev, as, db)
 		}
 	}
 
