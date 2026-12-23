@@ -137,6 +137,21 @@ func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent
 
 		to_matrix <- ev
 
+	case types.Edit:
+		var matrix_message_id string
+		var bridge_id string
+		err := db.QueryRow("SELECT matrix_message_id, bridge_id FROM message_registry WHERE discord_message_id = $1", ev.EventToEdit.EventId).Scan(&matrix_message_id, &bridge_id)
+		if errors.Is(err, sql.ErrNoRows) {
+			break
+		} else if err != nil {
+			log.Fatal(err)
+		}
+
+		ev.EventToEdit.EventId = matrix_message_id
+		ev.EventToEdit.BridgeId = bridge_id
+
+		to_matrix <- ev
+
 	case types.Command:
 		channel, ok := ev.Channel.(types.DiscordChannel)
 		from, ok2 := ev.From.(types.DiscordUser)
@@ -269,6 +284,21 @@ func actOnMatrix(event types.AgnosticEvent, to_discord chan types.AgnosticEvent,
 			Username:       from.DisplayName,
 			ProfileIconURL: from.PublicAvatarUrl,
 		}
+
+		to_discord <- ev
+
+	case types.Edit:
+		var discord_message_id string
+		var bridge_id string
+		err := db.QueryRow("SELECT discord_message_id, bridge_id FROM message_registry WHERE matrix_message_id = $1", ev.EventToEdit.EventId).Scan(&discord_message_id, &bridge_id)
+		if errors.Is(err, sql.ErrNoRows) {
+			break
+		} else if err != nil {
+			log.Fatal(err)
+		}
+
+		ev.EventToEdit.EventId = discord_message_id
+		ev.EventToEdit.BridgeId = bridge_id
 
 		to_discord <- ev
 

@@ -84,3 +84,35 @@ func SendMessage(ev *types.Message, db *sql.DB, discord *discordgo.Session) {
 		log.Printf("Could not register message: %s", err)
 	}
 }
+
+func EditMessage(ev *types.Edit, db *sql.DB, discord *discordgo.Session) {
+	var webhookID string
+	if err := db.QueryRow("SELECT discord_webhook_id FROM bridges WHERE id = $1", ev.EventToEdit.BridgeId).Scan(&webhookID); err != nil {
+		log.Printf("edit: lookup webhook for bridge %s: %v", ev.EventToEdit.BridgeId, err)
+		return
+	}
+
+	// discord.Webhook returns the token because the bot created this webhook
+	wh, err := discord.Webhook(webhookID)
+	if err != nil {
+		log.Printf("edit: fetch webhook %s: %v", webhookID, err)
+		return
+	}
+
+	content := convertMentions(ev.NewContent)
+	_, err = discord.WebhookMessageEdit(wh.ID, wh.Token, ev.EventToEdit.EventId, &discordgo.WebhookEdit{
+		Content: &content,
+		AllowedMentions: &discordgo.MessageAllowedMentions{
+			Parse: []discordgo.AllowedMentionType{discordgo.AllowedMentionTypeUsers},
+		},
+	})
+	if err != nil {
+		log.Printf("edit: edit message %s: %v", ev.EventToEdit.EventId, err)
+	}
+}
+
+// Turn mentions of bridged Discord ghosts (@_mtd_bot_<id>:domain) into Discord mentions (<@id>)
+func convertMentions(s string) string {
+	var ghostMention = regexp.MustCompile(fmt.Sprintf(`@_mtd_bot_(\d+):%s`, regexp.QuoteMeta(os.Getenv("HOMESERVER_DOMAIN"))))
+	return ghostMention.ReplaceAllString(s, "<@${1}>")
+}

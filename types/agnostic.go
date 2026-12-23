@@ -11,6 +11,11 @@ type Message struct {
 	Attachments []Attachment
 }
 
+type Edit struct {
+	EventToEdit Event
+	NewContent  string
+}
+
 type SelfMessage struct {
 	Content string
 	Channel Channel
@@ -31,6 +36,7 @@ type NilEvent struct{}
 type Kill struct{}
 
 func (Message) AgnosticEvent()              {}
+func (Edit) AgnosticEvent()                 {}
 func (SelfMessage) AgnosticEvent()          {}
 func (Command) AgnosticEvent()              {}
 func (DiscordDeleteWebhook) AgnosticEvent() {}
