@@ -59,18 +59,18 @@ func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types
 		data, err := utils.DownloadMxcUrl(string(msg.URL), cli)
 		if err != nil {
 			fmt.Printf("Error saving image: %s\n", err)
-		}
+		} else {
+			mimeType := "application/octet-stream"
+			if msg.Info != nil && msg.Info.MimeType != "" {
+				mimeType = msg.Info.MimeType
+			}
 
-		mimeType := "application/octet-stream"
-		if msg.Info != nil && msg.Info.MimeType != "" {
-			mimeType = msg.Info.MimeType
+			attachments = append(attachments, types.Attachment{
+				Filename:    msg.FileName,
+				ContentType: mimeType,
+				Data:        data,
+			})
 		}
-
-		attachments = append(attachments, types.Attachment{
-			Filename:    msg.FileName,
-			ContentType: mimeType,
-			Data:        data,
-		})
 	}
 
 	var reply *types.Reply = nil
@@ -79,7 +79,7 @@ func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types
 		fallback := fetchReply(m.RoomID, replyID, cli)
 		if fallback == nil {
 			fallback = &types.Reply{
-				FallbackContent: "",
+				FallbackContent: "Original Message Could Not Be Loaded",
 				FallbackSender:  "",
 			}
 		}

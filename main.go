@@ -167,7 +167,7 @@ func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent
 				log.Fatal(err)
 			}
 
-			_, err = db.Exec("UPDATE bridges SET approved = 1 WHERE discord_channel_id = $1 AND approved = 0 LIMIT 1", channel.Id)
+			_, err = db.Exec("UPDATE bridges SET approved = 1 WHERE discord_channel_id = $1 AND approved = 0", channel.Id)
 			if err != nil {
 				log.Fatal(err)
 			}

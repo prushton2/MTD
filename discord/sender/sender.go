@@ -70,6 +70,9 @@ func SendMessage(ev *types.Message, db *sql.DB, discord *discordgo.Session) {
 		Username:  from.Username,
 		AvatarURL: from.ProfileIconURL,
 		Files:     attachments,
+		AllowedMentions: &discordgo.MessageAllowedMentions{
+			Parse: []discordgo.AllowedMentionType{discordgo.AllowedMentionTypeUsers},
+		},
 	})
 	if err != nil {
 		log.Printf("could not execute webhook %s: %s", st.ID, err)
