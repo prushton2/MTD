@@ -1,6 +1,9 @@
 package processor
 
 import (
+	"database/sql"
+	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -10,7 +13,15 @@ import (
 	"prushton.com/mtd/types"
 )
 
-func Process(m *discordgo.MessageCreate, s *discordgo.Session) types.AgnosticEvent {
+func Process(m *discordgo.MessageCreate, s *discordgo.Session, db *sql.DB) types.AgnosticEvent {
+	var bridge_id string
+	err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", m.ChannelID).Scan(&bridge_id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return types.NilEvent{}
+	} else if err != nil {
+		fmt.Println(err)
+	}
+
 	if strings.HasPrefix(m.Content, "!mtd") {
 		return commandCreate(m, s)
 	}

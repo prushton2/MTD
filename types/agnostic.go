@@ -26,6 +26,8 @@ type DiscordDeleteWebhook struct {
 	Id string
 }
 
+type NilEvent struct{}
+
 type Kill struct{}
 
 func (Message) AgnosticEvent()              {}
@@ -33,6 +35,7 @@ func (SelfMessage) AgnosticEvent()          {}
 func (Command) AgnosticEvent()              {}
 func (DiscordDeleteWebhook) AgnosticEvent() {}
 func (Kill) AgnosticEvent()                 {}
+func (NilEvent) AgnosticEvent()             {}
 
 type Attachment struct {
 	Filename    string

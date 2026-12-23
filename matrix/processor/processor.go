@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -16,6 +17,14 @@ import (
 )
 
 func Process(m *event.Event, as *appservice.AppService, db *sql.DB) types.AgnosticEvent {
+	var bridge_id string
+	err := db.QueryRow("SELECT id FROM bridges WHERE matrix_room_id = $1 AND approved = 1", string(m.RoomID)).Scan(&bridge_id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return types.NilEvent{}
+	} else if err != nil {
+		fmt.Println(err)
+	}
+
 	// Ensure body is parseable
 	var content struct {
 		Body string `json:"body"`
