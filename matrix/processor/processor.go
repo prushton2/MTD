@@ -80,19 +80,21 @@ func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types
 	var reply *types.Reply = nil
 
 	if replyID := msg.RelatesTo.GetNonFallbackReplyTo(); replyID != "" {
-		fallback := fetchReply(m.RoomID, replyID, cli)
-		if fallback == nil {
-			fallback = &types.Reply{
-				FallbackContent: "Original Message Could Not Be Loaded",
-				FallbackSender:  "",
+		if originalID := m.Content.AsMessage().RelatesTo.GetReplaceID(); originalID != "" {
+			fallback := fetchReply(m.RoomID, replyID, cli)
+			if fallback == nil {
+				fallback = &types.Reply{
+					FallbackContent: "Original Message Could Not Be Loaded",
+					FallbackSender:  "",
+				}
 			}
-		}
-		content.Body = event.TrimReplyFallbackText(content.Body)
+			content.Body = event.TrimReplyFallbackText(content.Body)
 
-		reply = &types.Reply{
-			EventId:         replyID.String(),
-			FallbackContent: fallback.FallbackContent,
-			FallbackSender:  fallback.FallbackSender,
+			reply = &types.Reply{
+				EventId:         replyID.String(),
+				FallbackContent: fallback.FallbackContent,
+				FallbackSender:  fallback.FallbackSender,
+			}
 		}
 	}
 
