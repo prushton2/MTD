@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -24,13 +25,25 @@ func Process(m *event.Event, as *appservice.AppService, db *sql.DB) types.Agnost
 		fmt.Println("failed to parse message content:", err)
 	}
 
+	if strings.HasPrefix(content.Body, "!mtd") {
+		public_avatar_url, err := CacheMatrixAvatar(as.BotClient(), db, m.Sender)
+		if err != nil {
+			fmt.Printf("Could not get avatar url %s\n", err)
+		}
+		return commandCreate(m, public_avatar_url, as)
+	}
+
+	var bridge_id string
+	err := db.QueryRow("SELECT id FROM bridges WHERE matrix_room_id = $1 AND approved = 1", string(m.RoomID)).Scan(&bridge_id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return types.NilEvent{}
+	} else if err != nil {
+		fmt.Println(err)
+	}
+
 	public_avatar_url, err := CacheMatrixAvatar(as.BotClient(), db, m.Sender)
 	if err != nil {
 		fmt.Printf("Could not get avatar url %s\n", err)
-	}
-
-	if strings.HasPrefix(content.Body, "!mtd") {
-		return commandCreate(m, public_avatar_url, as)
 	}
 
 	return messageCreate(m, public_avatar_url, as.BotClient())
@@ -50,18 +63,30 @@ func messageCreate(m *event.Event, avatar_url string, cli *mautrix.Client) types
 		data, err := utils.DownloadMxcUrl(string(msg.URL), cli)
 		if err != nil {
 			fmt.Printf("Error saving image: %s\n", err)
+		} else {
+			mimeType := "application/octet-stream"
+			if msg.Info != nil && msg.Info.MimeType != "" {
+				mimeType = msg.Info.MimeType
+			}
+
+			attachments = append(attachments, types.Attachment{
+				Filename:    msg.FileName,
+				ContentType: mimeType,
+				Data:        data,
+			})
 		}
-		attachments = append(attachments, types.Attachment{
-			Filename:    msg.FileName,
-			ContentType: msg.Info.MimeType,
-			Data:        data,
-		})
 	}
 
 	var reply *types.Reply = nil
 
 	if replyID := msg.RelatesTo.GetNonFallbackReplyTo(); replyID != "" {
 		fallback := fetchReply(m.RoomID, replyID, cli)
+		if fallback == nil {
+			fallback = &types.Reply{
+				FallbackContent: "Original Message Could Not Be Loaded",
+				FallbackSender:  "",
+			}
+		}
 		content.Body = event.TrimReplyFallbackText(content.Body)
 
 		reply = &types.Reply{

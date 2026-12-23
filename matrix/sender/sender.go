@@ -54,6 +54,7 @@ func SendMessage(ev *types.Message, as *appservice.AppService, db *sql.DB) {
 		res, err := ghost.SendMessageEvent(ctx, id.RoomID(room.Id), event.EventMessage, &content)
 		if err != nil {
 			log.Printf("send as %s: %v", from.MatrixId, err)
+			return
 		}
 
 		_, err = db.ExecContext(context.Background(), "INSERT INTO message_registry (matrix_message_id, discord_message_id, bridge_id) VALUES ($1, $2, $3)", res.EventID, ev.Event.EventId, ev.Event.BridgeId)
@@ -66,6 +67,7 @@ func SendMessage(ev *types.Message, as *appservice.AppService, db *sql.DB) {
 		res, err := sendAttachment(ctx, ghost, id.RoomID(room.Id), attachment)
 		if err != nil {
 			log.Printf("send attachment %s: %v", attachment.Filename, err)
+			return
 		}
 
 		_, err = db.ExecContext(context.Background(), "INSERT INTO message_registry (matrix_message_id, discord_message_id, bridge_id) VALUES ($1, $2, $3)", res.EventID, ev.Event.EventId, ev.Event.BridgeId)

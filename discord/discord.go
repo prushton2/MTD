@@ -22,7 +22,7 @@ func Init_thread(to_discord chan types.AgnosticEvent, fr_discord chan types.Agno
 		if m.Author.ID == s.State.User.ID || m.WebhookID != "" {
 			return
 		}
-		fr_discord <- processor.Process(m, s)
+		fr_discord <- processor.Process(m, s, db)
 	})
 
 	discord.AddHandler(func(s *discordgo.Session, m *discordgo.MessageDelete) {

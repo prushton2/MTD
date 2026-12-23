@@ -1,6 +1,9 @@
 package processor
 
 import (
+	"database/sql"
+	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -10,9 +13,17 @@ import (
 	"prushton.com/mtd/types"
 )
 
-func Process(m *discordgo.MessageCreate, s *discordgo.Session) types.AgnosticEvent {
+func Process(m *discordgo.MessageCreate, s *discordgo.Session, db *sql.DB) types.AgnosticEvent {
 	if strings.HasPrefix(m.Content, "!mtd") {
 		return commandCreate(m, s)
+	}
+
+	var bridge_id string
+	err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", m.ChannelID).Scan(&bridge_id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return types.NilEvent{}
+	} else if err != nil {
+		fmt.Println(err)
 	}
 
 	return messageCreate(m)
@@ -43,7 +54,7 @@ func messageCreate(m *discordgo.MessageCreate) types.Message {
 	}
 
 	var reply *types.Reply = nil
-	if m.Type == 19 {
+	if m.Type == discordgo.MessageTypeReply && m.ReferencedMessage != nil {
 		reply = &types.Reply{
 			EventId:         m.ReferencedMessage.ID,
 			FallbackContent: m.ReferencedMessage.Content,
