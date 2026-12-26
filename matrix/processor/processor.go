@@ -177,6 +177,14 @@ func fetchReply(roomid id.RoomID, replyid id.EventID, cli *mautrix.Client) *type
 		return nil
 	}
 
+	var displayname string
+	resp, err := cli.GetDisplayName(context.Background(), evt.Sender)
+	if err != nil {
+		displayname = evt.Sender.Localpart()
+	} else {
+		displayname = resp.DisplayName
+	}
+
 	// GetEvent only fills Content.VeryRaw; parse it so AsMessage() works
 	if err := evt.Content.ParseRaw(evt.Type); err != nil {
 		fmt.Printf("Could not parse replied-to event %s: %s\n", replyid, err)
@@ -186,7 +194,7 @@ func fetchReply(roomid id.RoomID, replyid id.EventID, cli *mautrix.Client) *type
 	msg := evt.Content.AsMessage()
 	return &types.Reply{
 
-		FallbackSender: evt.Sender.Localpart(),
+		FallbackSender: displayname,
 		// the message being replied to may itself be a reply with a fallback quote
 		FallbackContent: event.TrimReplyFallbackText(msg.Body),
 	}
