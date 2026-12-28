@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"sync"
+	"syscall"
 	"uuid"
 
 	"prushton.com/mtd/discord"
@@ -72,22 +73,22 @@ CREATE TABLE IF NOT EXISTS message_registry (
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		discord.Init_thread(to_discord, fr_discord, db)
+		discord.InitThread(to_discord, fr_discord, to_matrix, db)
 	}()
 
 	go func() {
 		defer wg.Done()
-		matrix.Init_thread(to_matrix, fr_matrix, db)
+		matrix.InitThread(to_matrix, fr_matrix, db)
 	}()
 
 	sigch := make(chan os.Signal, 1)
-	signal.Notify(sigch, os.Interrupt)
+	signal.Notify(sigch, os.Interrupt, syscall.SIGTERM)
 
 loop:
 	for {
 		select {
 		case v := <-fr_discord:
-			actOnDiscord(v, to_discord, to_matrix, db)
+			actOnDiscord(v, to_matrix, db)
 		case v := <-fr_matrix:
 			actOnMatrix(v, to_discord, to_matrix, db)
 		case <-sigch:
@@ -102,7 +103,7 @@ loop:
 	wg.Wait()
 }
 
-func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent, to_matrix chan types.AgnosticEvent, db *sql.DB) {
+func actOnDiscord(event types.AgnosticEvent, to_matrix chan types.AgnosticEvent, db *sql.DB) {
 	switch ev := event.(type) {
 	case types.Message:
 		channel, ok1 := ev.Channel.(types.DiscordChannel)
@@ -151,105 +152,6 @@ func actOnDiscord(event types.AgnosticEvent, to_discord chan types.AgnosticEvent
 		ev.EventToEdit.BridgeId = bridge_id
 
 		to_matrix <- ev
-
-	case types.Command:
-		channel, ok := ev.Channel.(types.DiscordChannel)
-		from, ok2 := ev.From.(types.DiscordUser)
-		if !ok || !ok2 || len(ev.Args) < 2 {
-			break
-		}
-
-		if !from.IsAdmin {
-			to_discord <- types.SelfMessage{
-				Channel: channel,
-				Content: "You do not have adequate power (Administrator)",
-			}
-			break
-		}
-
-		switch ev.Args[1] {
-		case "approve":
-			var id string
-			err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 0", channel.Id).Scan(&id)
-			if errors.Is(err, sql.ErrNoRows) {
-				// no row, break
-				to_discord <- types.SelfMessage{
-					Channel: channel,
-					Content: "No pending bridge request",
-				}
-				break
-			} else if err != nil {
-				log.Fatal(err)
-			}
-
-			_, err = db.Exec("UPDATE bridges SET approved = 1 WHERE discord_channel_id = $1 AND approved = 0", channel.Id)
-			if err != nil {
-				log.Fatal(err)
-			}
-			to_discord <- types.SelfMessage{
-				Channel: channel,
-				Content: "Bridge request approved",
-			}
-		case "unbridge":
-			var bridge_id string
-			err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id).Scan(&bridge_id)
-			if errors.Is(err, sql.ErrNoRows) {
-				// no row, break
-				to_discord <- types.SelfMessage{
-					Channel: channel,
-					Content: "This channel isnt bridged",
-				}
-				break
-			} else if err != nil {
-				log.Fatal(err)
-			}
-
-			row := db.QueryRow("SELECT discord_webhook_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id)
-			var discord_webhook_id string
-			row.Scan(&discord_webhook_id)
-
-			to_discord <- types.DiscordDeleteWebhook{
-				Id: discord_webhook_id,
-			}
-
-			_, err = db.Exec("DELETE FROM bridges WHERE discord_channel_id = $1", channel.Id)
-			if err != nil {
-				log.Fatal(err)
-			}
-
-			_, err = db.Exec("DELETE FROM message_registry WHERE bridge_id = $1", bridge_id)
-			if err != nil {
-				log.Fatal(err)
-			}
-
-			to_discord <- types.SelfMessage{
-				Channel: channel,
-				Content: "Bridge Removed",
-			}
-
-		case "deny":
-			var id string
-			err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 0", channel.Id).Scan(&id)
-			if errors.Is(err, sql.ErrNoRows) {
-				// no row, break
-				to_discord <- types.SelfMessage{
-					Channel: channel,
-					Content: "No pending bridge request",
-				}
-				break
-			} else if err != nil {
-				log.Fatal(err)
-			}
-
-			_, err = db.Exec("DELETE FROM bridges WHERE discord_channel_id = $1 AND approved = 0", channel.Id)
-			if err != nil {
-				log.Fatal(err)
-			}
-			to_discord <- types.SelfMessage{
-				Channel: channel,
-				Content: "Bridge request denied",
-			}
-		}
 	}
 }
 
@@ -305,48 +207,74 @@ func actOnMatrix(event types.AgnosticEvent, to_discord chan types.AgnosticEvent,
 	case types.Command:
 		room, ok := ev.Channel.(types.MatrixRoom)
 		from, ok2 := ev.From.(types.MatrixUser)
-		if !ok || !ok2 || len(ev.Args) < 3 || ev.Args[1] != "bridge" {
+
+		if !ok || !ok2 || len(ev.Args) < 2 {
 			break
 		}
 
-		if from.PowerLevel < 100 {
+		switch ev.Args[1] {
+		case "bridge":
+			if from.PowerLevel < 100 {
+				to_matrix <- types.SelfMessage{
+					Channel: room,
+					Content: "You do not have an adequate power level (>= 100)",
+				}
+				break
+			}
+
+			discord_channel_id := ev.Args[2]
+
+			var row string
+			err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 OR matrix_room_id = $2", discord_channel_id, room.Id).Scan(&row)
+			if !errors.Is(err, sql.ErrNoRows) {
+				to_matrix <- types.SelfMessage{
+					Channel: room,
+					Content: "This Discord channel or Matrix room is already bridged.",
+				}
+				break
+			}
+			if err != nil {
+				fmt.Println(err)
+			}
+
+			_, err = db.Exec("INSERT INTO bridges VALUES ($1, $2, $3, $4, 0)", uuid.NewV4(), discord_channel_id, room.Id, "")
+			if err != nil {
+				log.Fatal(err)
+			}
+
 			to_matrix <- types.SelfMessage{
 				Channel: room,
-				Content: "You do not have an adequate power level (>= 100)",
+				Content: "Asking server for bridge permissions",
 			}
-			break
-		}
 
-		discord_channel_id := ev.Args[2]
+			to_discord <- types.SelfMessage{
+				Channel: types.DiscordChannel{
+					Id: discord_channel_id,
+				},
+				Content: "A Matrix room has requested to bridge. Use `/bridge approve` or `/bridge deny`.",
+			}
+		case "help":
+			row := db.QueryRow("SELECT discord_channel_id FROM bridges WHERE matrix_room_id = $1 AND approved = 1", room.Id)
+			var bridged_channel string
+			row.Scan(&bridged_channel)
 
-		var row string
-		err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 OR matrix_room_id = $2", discord_channel_id, room.Id).Scan(&row)
-		if !errors.Is(err, sql.ErrNoRows) {
+			var prepend string = "This room currently is not bridged, Heres how to bridge it:\n\n"
+			if bridged_channel != "" {
+				prepend = "This room is currently bridged to a Discord channel. To bridge another room and channel, do the following:\n\n"
+			}
+
 			to_matrix <- types.SelfMessage{
 				Channel: room,
-				Content: "This Discord channel or Matrix room is already bridged.",
+				Content: prepend +
+					"* Identify a Discord channel and Matrix room you want to bridge\n" +
+					"* Copy the Discord channel ID\n" +
+					"* In the Matrix room, type `!mtd bridge <channel id>`\n" +
+					"* The Discord channel will ask for approval\n" +
+					"* Type `/bridge approve` or `/bridge deny` in Discord to approve or deny the request\n" +
+					"* Test the bridging works!\n\n" +
+					"To unbridge, use `/bridge remove` in the Discord server",
 			}
-			break
-		}
-		if err != nil {
-			fmt.Println(err)
 		}
 
-		_, err = db.Exec("INSERT INTO bridges VALUES ($1, $2, $3, $4, 0)", uuid.NewV4(), discord_channel_id, room.Id, "")
-		if err != nil {
-			log.Fatal(err)
-		}
-
-		to_matrix <- types.SelfMessage{
-			Channel: room,
-			Content: "Asking server for bridge permissions",
-		}
-
-		to_discord <- types.SelfMessage{
-			Channel: types.DiscordChannel{
-				Id: discord_channel_id,
-			},
-			Content: "A Matrix room has requested to bridge. Use !mtd approve or !mtd deny.",
-		}
 	}
 }

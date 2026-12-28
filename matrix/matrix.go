@@ -10,13 +10,14 @@ import (
 
 	"maunium.net/go/mautrix/appservice"
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/format"
 	"maunium.net/go/mautrix/id"
 	"prushton.com/mtd/matrix/processor"
 	"prushton.com/mtd/matrix/sender"
 	"prushton.com/mtd/types"
 )
 
-func Init_thread(to_matrix chan types.AgnosticEvent, fr_matrix chan types.AgnosticEvent, db *sql.DB) {
+func InitThread(to_matrix chan types.AgnosticEvent, fr_matrix chan types.AgnosticEvent, db *sql.DB) {
 	reg, _ := appservice.LoadRegistration("appservice.yaml")
 	as, err := appservice.CreateFull(appservice.CreateOpts{
 		Registration:     reg,
@@ -66,7 +67,10 @@ loop:
 			break loop
 		case types.SelfMessage:
 			room, _ := ev.Channel.(types.MatrixRoom)
-			bot.SendText(context.Background(), id.RoomID(room.Id), ev.Content)
+			content := format.RenderMarkdown(ev.Content, true, false)
+			if _, err := bot.SendMessageEvent(ctx, id.RoomID(room.Id), event.EventMessage, &content); err != nil {
+				log.Printf("send self message to %s: %v", room.Id, err)
+			}
 
 		case types.Message:
 			sender.SendMessage(&ev, as, db)
