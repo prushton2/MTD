@@ -10,6 +10,7 @@ import (
 
 	"maunium.net/go/mautrix/appservice"
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/format"
 	"maunium.net/go/mautrix/id"
 	"prushton.com/mtd/matrix/processor"
 	"prushton.com/mtd/matrix/sender"
@@ -66,7 +67,10 @@ loop:
 			break loop
 		case types.SelfMessage:
 			room, _ := ev.Channel.(types.MatrixRoom)
-			bot.SendText(context.Background(), id.RoomID(room.Id), ev.Content)
+			content := format.RenderMarkdown(ev.Content, true, false)
+			if _, err := bot.SendMessageEvent(ctx, id.RoomID(room.Id), event.EventMessage, &content); err != nil {
+				log.Printf("send self message to %s: %v", room.Id, err)
+			}
 
 		case types.Message:
 			sender.SendMessage(&ev, as, db)

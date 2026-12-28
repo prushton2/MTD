@@ -8,10 +8,10 @@ Matrix's official bridge is old and outdated. It doesnt support rooms past v10, 
 In order to set this up, you must host your own matrix homeserver and a discord bot. If you are banned on discord, a friend's discord bot token will suffice aswell. The bot requires permission >= 100 on the matrix rooms and administrator on the discord server you want to bridge. All Matrix rooms must be unencrypted to bridge.
 
 ### Docker
-The recommended setup is docker compose, and here is a sample service entry.
+The recommended setup is docker compose. This is a sample service entry.
 ```yaml
   mtd:
-    image: ghcr.io/prushton2/mtd # Theres no version tags yet
+    image: ghcr.io/prushton2/mtd:latest # pin this to a major version!
     ports:
       - 9005:9005 # Synapse push event port
       - 9006:9006 # Media server port
@@ -31,7 +31,7 @@ In your `homeserver.yaml`, add this line
 app_service_config_files:
   - "/data/mtd.yaml"
 ```
-and make this file called `mtd.yaml`
+and make a file called `mtd.yaml`
 ```yaml
 as_token: <generate your own random string to put here>
 hs_token: <generate your own random string to put here>
@@ -46,6 +46,7 @@ rate_limited: false
 sender_localpart: _mtd_bot
 url: 'http://mtd:9005'
 ```
+Place this file in **both** the same directory as homeserver.yaml and `./mtd-data`.
 
 ### Media Server
 Since this bridge allows you to enable authenticated media, there needs to be a place for matrix avatars to be stored publicly. This means anyone can access your matrix avatar if you use a bridged room. This is the only media that is accessible outside the server. `9006` is used to serve media, so add a rule that exposes `9006` to the internet. Make sure to pass that URL into the docker config, so it can properly assemble the URLs for Discord.
@@ -54,13 +55,14 @@ Since this bridge allows you to enable authenticated media, there needs to be a 
 Invite the discord bot associated with the token to any server you want to bridge. The bot needs webhook permissions, and message content intent.
 
 ### Bridging
-If the bridge prints "Discord Connected" and "Matrix Connected", you are good to go!. To bridge, follow the following:
-* Copy the discord channel ID
+If the bridge prints "Discord Connected" and "Matrix Connected", you are good to go! To bridge, do the following:
+* Identify a Discord channel and Matrix room you want to bridge
+* Copy the Discord channel ID
 * In the Matrix room, type `!mtd bridge <channel id>`
 * The Discord channel will ask for approval
-* Type `!mtd approve` or `!mtd deny` will deny the request
+* Type `/bridge approve` or `/bridge deny` in Discord to approve or deny the request
 * Test the bridging works!
-To unbridge, use `!mtd unbridge` in the discord server
+To unbridge, use `/bridge remove` in the Discord server
 
 ### Features and Compromises
 * Replies

@@ -112,6 +112,11 @@ func registerCommands(s *discordgo.Session, to_matrix chan types.AgnosticEvent, 
 						Name:        "remove",
 						Description: "Remove this channel's bridge",
 					},
+					{
+						Type:        discordgo.ApplicationCommandOptionSubCommand,
+						Name:        "help",
+						Description: "View bridging instructions",
+					},
 				},
 			},
 		}
@@ -260,6 +265,52 @@ func registerCommands(s *discordgo.Session, to_matrix chan types.AgnosticEvent, 
 						Type: discordgo.InteractionResponseChannelMessageWithSource,
 						Data: &discordgo.InteractionResponseData{
 							Content: "Bridge Removed",
+						},
+					})
+				case "help":
+					row := db.QueryRow("SELECT matrix_room_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id)
+					var bridged_channel string
+					row.Scan(&bridged_channel)
+
+					row = db.QueryRow("SELECT matrix_room_id FROM bridges WHERE discord_channel_id = $1 AND approved = 0", channel.Id)
+					var unbridged_channel string
+					row.Scan(&unbridged_channel)
+
+					var prepend string = "This channel currently is not bridged, Heres how to bridge it:\n\n"
+					if bridged_channel != "" {
+						prepend = "This channel is currently bridged to a Matrix room. To bridge another room and channel, do the following:\n\n"
+					}
+					if unbridged_channel != "" {
+						prepend = "This channel has a bridge request waiting. Use `/bridge approve` to approve it, or follow the instructions to bridge another room and channel:\n\n"
+					}
+
+					if bridged_channel == "" && unbridged_channel == "" {
+						s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+							Type: discordgo.InteractionResponseChannelMessageWithSource,
+							Data: &discordgo.InteractionResponseData{
+								Content: prepend +
+									"* Identify a Matrix room you want to bridge this channel to\n" +
+									"* In the Matrix room, type `!mtd bridge " + i.ChannelID + "`\n" +
+									"* The Discord channel will ask for approval\n" +
+									"* Type `/bridge approve` or `/bridge deny` in Discord to approve or deny the request\n" +
+									"* Test the bridging works!\n\n" +
+									"To unbridge, use `/bridge remove` in the Discord server",
+							},
+						})
+						return
+					}
+
+					s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+						Type: discordgo.InteractionResponseChannelMessageWithSource,
+						Data: &discordgo.InteractionResponseData{
+							Content: prepend +
+								"* Identify a Discord channel and Matrix room you want to bridge\n" +
+								"* Copy the Discord channel ID\n" +
+								"* In the Matrix room, type `!mtd bridge <channel id>`\n" +
+								"* The Discord channel will ask for approval\n" +
+								"* Type `/bridge approve` or `/bridge deny` in Discord to approve or deny the request\n" +
+								"* Test the bridging works!\n\n" +
+								"To unbridge, use `/bridge remove` in the Discord server",
 						},
 					})
 				}
