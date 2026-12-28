@@ -16,7 +16,7 @@ import (
 	"prushton.com/mtd/types"
 )
 
-func Init_thread(to_matrix chan types.AgnosticEvent, fr_matrix chan types.AgnosticEvent, db *sql.DB) {
+func InitThread(to_matrix chan types.AgnosticEvent, fr_matrix chan types.AgnosticEvent, db *sql.DB) {
 	reg, _ := appservice.LoadRegistration("appservice.yaml")
 	as, err := appservice.CreateFull(appservice.CreateOpts{
 		Registration:     reg,
