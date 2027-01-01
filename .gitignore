@@ -5,3 +5,4 @@ cache
 compose.yaml
 data
 synapse
+sql-data

@@ -20,6 +20,16 @@ The recommended setup is docker compose. This is a sample service entry.
       - HOMESERVER_DOMAIN=matrix.example.com
       - HOMESERVER_URL=https://matrix.example.com
       - MEDIA_SERVER_URL=https://mtd.example.com
+
+      - DB=<sqlite or postgres>
+      
+      - SQ_FILENAME= # Only required by DB=sqlite
+
+      - PG_USER=     # Only required by DB=postgres
+      - PG_PASSWORD= # Only required by DB=postgres
+      - PG_DBNAME=   # Only required by DB=postgres
+      - PG_HOST=     # Only required by DB=postgres
+      - PG_PORT=     # Only required by DB=postgres
     volumes:
       - ./mtd-data:/data
 ```

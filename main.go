@@ -18,6 +18,7 @@ import (
 	"prushton.com/mtd/types"
 
 	"github.com/joho/godotenv"
+	_ "github.com/lib/pq"
 	_ "github.com/mattn/go-sqlite3"
 )
 
@@ -28,13 +29,16 @@ func main() {
 		fmt.Println("Error loading .env file: ", err, "\nAssuming environent provided by docker")
 	}
 
-	db, err := sql.Open("sqlite3", "file:mtd.db?_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=on&_txlock=immediate")
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer db.Close()
+	var db *sql.DB = nil
+	var err error = nil
 
-	_, err = db.ExecContext(context.Background(), `
+	switch os.Getenv("DB") {
+	case "sqlite":
+		db, err = sql.Open("sqlite3",
+			fmt.Sprintf("file:%s?_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=on&_txlock=immediate",
+				os.Getenv("SQ_FILENAME"),
+			))
+		_, err = db.ExecContext(context.Background(), `
 CREATE TABLE IF NOT EXISTS bridges (
 	id                 TEXT PRIMARY KEY,
 	discord_channel_id TEXT NOT NULL,
@@ -56,6 +60,46 @@ CREATE TABLE IF NOT EXISTS message_registry (
 	discord_message_id TEXT,
 	bridge_id TEXT
 );`)
+	case "postgres":
+		db, err = sql.Open("postgres",
+			fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable connect_timeout=5",
+				os.Getenv("PG_HOST"),
+				os.Getenv("PG_PORT"),
+				os.Getenv("PG_USER"),
+				os.Getenv("PG_PASSWORD"),
+				os.Getenv("PG_DBNAME"),
+			))
+		_, err = db.ExecContext(context.Background(), `
+CREATE TABLE IF NOT EXISTS bridges (
+	id                 TEXT PRIMARY KEY,
+	discord_channel_id TEXT NOT NULL,
+	matrix_room_id     TEXT NOT NULL,
+	discord_webhook_id TEXT NOT NULL,
+	approved           INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS matrix_users (
+	user_id     TEXT PRIMARY KEY,
+	avatar_mxc  TEXT
+);
+CREATE TABLE IF NOT EXISTS discord_avatars (
+	avatar_discord_url TEXT PRIMARY KEY,
+	avatar_mxc TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS message_registry (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+	matrix_message_id TEXT,
+	discord_message_id TEXT,
+	bridge_id TEXT
+);`)
+	default:
+		log.Fatalf("Invalid or unsupported database type %s", os.Getenv("DB"))
+	}
+
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
 	if err != nil {
 		log.Fatal(err)
 	}
