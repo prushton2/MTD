@@ -1,6 +1,7 @@
 package discord
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -31,22 +32,6 @@ func InitThread(to_discord chan types.AgnosticEvent, fr_discord chan types.Agnos
 			return
 		}
 		fr_discord <- processor.ProcessEdit(m, s, db)
-	})
-
-	discord.AddHandler(func(s *discordgo.Session, m *discordgo.MessageDelete) {
-		// fr_discord <- processor.Process(m)
-	})
-
-	discord.AddHandler(func(s *discordgo.Session, m *discordgo.MessageDeleteBulk) {
-		// fr_discord <- processor.Process(m)
-	})
-
-	discord.AddHandler(func(s *discordgo.Session, m *discordgo.MessageReactionAdd) {
-		// fr_discord <- processor.Process(m)
-	})
-
-	discord.AddHandler(func(s *discordgo.Session, m *discordgo.MessageReactionRemove) {
-		// fr_discord <- processor.Process(m)
 	})
 
 	discord.Identify.Intents |= discordgo.IntentMessageContent
@@ -138,12 +123,18 @@ func registerCommands(s *discordgo.Session, to_matrix chan types.AgnosticEvent, 
 					return
 				}
 
+				tx, err := db.BeginTx(context.Background(), &sql.TxOptions{})
+				if err != nil {
+					log.Fatalf("Could not initiate database transaction: %s", err)
+				}
+				defer tx.Rollback() // no-op once committed
+
 				sub := i.ApplicationCommandData().Options[0]
 
 				switch sub.Name {
 				case "approve":
 					var id string
-					err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 0", channel.Id).Scan(&id)
+					err := tx.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 0", channel.Id).Scan(&id)
 					if errors.Is(err, sql.ErrNoRows) {
 						// no row, break
 						s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
@@ -157,14 +148,18 @@ func registerCommands(s *discordgo.Session, to_matrix chan types.AgnosticEvent, 
 						log.Fatal(err)
 					}
 
-					_, err = db.Exec("UPDATE bridges SET approved = 1 WHERE discord_channel_id = $1 AND approved = 0", channel.Id)
+					_, err = tx.Exec("UPDATE bridges SET approved = 1 WHERE discord_channel_id = $1 AND approved = 0", channel.Id)
 					if err != nil {
 						log.Fatal(err)
 					}
 
-					row := db.QueryRow("SELECT matrix_room_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id)
+					row := tx.QueryRow("SELECT matrix_room_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id)
 					var matrix_room_id string
 					row.Scan(&matrix_room_id)
+
+					if err := tx.Commit(); err != nil {
+						log.Fatal(err)
+					}
 
 					to_matrix <- types.SelfMessage{
 						Channel: types.MatrixRoom{
@@ -182,7 +177,7 @@ func registerCommands(s *discordgo.Session, to_matrix chan types.AgnosticEvent, 
 
 				case "deny":
 					var id string
-					err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 0", channel.Id).Scan(&id)
+					err := tx.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 0", channel.Id).Scan(&id)
 					if errors.Is(err, sql.ErrNoRows) {
 						// no row, break
 						s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
@@ -196,12 +191,16 @@ func registerCommands(s *discordgo.Session, to_matrix chan types.AgnosticEvent, 
 						log.Fatal(err)
 					}
 
-					row := db.QueryRow("SELECT matrix_room_id FROM bridges WHERE discord_channel_id = $1 AND approved = 0", channel.Id)
+					row := tx.QueryRow("SELECT matrix_room_id FROM bridges WHERE discord_channel_id = $1 AND approved = 0", channel.Id)
 					var matrix_room_id string
 					row.Scan(&matrix_room_id)
 
-					_, err = db.Exec("DELETE FROM bridges WHERE discord_channel_id = $1 AND approved = 0", channel.Id)
+					_, err = tx.Exec("DELETE FROM bridges WHERE discord_channel_id = $1 AND approved = 0", channel.Id)
 					if err != nil {
+						log.Fatal(err)
+					}
+
+					if err := tx.Commit(); err != nil {
 						log.Fatal(err)
 					}
 
@@ -220,7 +219,7 @@ func registerCommands(s *discordgo.Session, to_matrix chan types.AgnosticEvent, 
 					})
 				case "remove":
 					var bridge_id string
-					err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id).Scan(&bridge_id)
+					err := tx.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id).Scan(&bridge_id)
 					if errors.Is(err, sql.ErrNoRows) {
 						// no row, break
 						s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
@@ -231,28 +230,32 @@ func registerCommands(s *discordgo.Session, to_matrix chan types.AgnosticEvent, 
 						})
 						return
 					} else if err != nil {
-						log.Fatal(err)
+						log.Printf("%s", err)
 					}
 
-					row := db.QueryRow("SELECT discord_webhook_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id)
+					row := tx.QueryRow("SELECT discord_webhook_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id)
 					var discord_webhook_id string
 					row.Scan(&discord_webhook_id)
 
-					s.WebhookDelete(discord_webhook_id)
-
-					row = db.QueryRow("SELECT matrix_room_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id)
+					row = tx.QueryRow("SELECT matrix_room_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id)
 					var matrix_room_id string
 					row.Scan(&matrix_room_id)
 
-					_, err = db.Exec("DELETE FROM bridges WHERE discord_channel_id = $1", channel.Id)
+					_, err = tx.Exec("DELETE FROM bridges WHERE discord_channel_id = $1", channel.Id)
 					if err != nil {
-						log.Fatal(err)
+						log.Printf("%s", err)
 					}
 
-					_, err = db.Exec("DELETE FROM message_registry WHERE bridge_id = $1", bridge_id)
+					_, err = tx.Exec("DELETE FROM message_registry WHERE bridge_id = $1", bridge_id)
 					if err != nil {
-						log.Fatal(err)
+						log.Printf("%s", err)
 					}
+
+					if err := tx.Commit(); err != nil {
+						log.Printf("%s", err)
+					}
+
+					s.WebhookDelete(discord_webhook_id)
 
 					to_matrix <- types.SelfMessage{
 						Channel: types.MatrixRoom{
@@ -268,13 +271,15 @@ func registerCommands(s *discordgo.Session, to_matrix chan types.AgnosticEvent, 
 						},
 					})
 				case "help":
-					row := db.QueryRow("SELECT matrix_room_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id)
+					row := tx.QueryRow("SELECT matrix_room_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id)
 					var bridged_channel string
 					row.Scan(&bridged_channel)
 
-					row = db.QueryRow("SELECT matrix_room_id FROM bridges WHERE discord_channel_id = $1 AND approved = 0", channel.Id)
+					row = tx.QueryRow("SELECT matrix_room_id FROM bridges WHERE discord_channel_id = $1 AND approved = 0", channel.Id)
 					var unbridged_channel string
 					row.Scan(&unbridged_channel)
+
+					tx.Rollback()
 
 					var prepend string = "This channel currently is not bridged, Heres how to bridge it:\n\n"
 					if bridged_channel != "" {

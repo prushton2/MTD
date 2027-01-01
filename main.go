@@ -61,7 +61,6 @@ CREATE TABLE IF NOT EXISTS message_registry (
 	}
 
 	os.MkdirAll("cache/avatars", 0o755)
-	os.MkdirAll("cache/media", 0o755)
 	media := mediaserver.Start()
 
 	to_discord := make(chan types.AgnosticEvent, 64)

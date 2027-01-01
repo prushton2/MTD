@@ -18,14 +18,15 @@ func SendMessage(ev *types.Message, db *sql.DB, discord *discordgo.Session) {
 	channel, _ := ev.Channel.(types.DiscordChannel)
 	from, _ := ev.From.(types.DiscordGhost)
 
-	row := db.QueryRow("SELECT discord_webhook_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id)
-	var discord_webhook_id string
-	row.Scan(&discord_webhook_id)
+	var discord_webhook_id string = ""
+	db.QueryRow("SELECT discord_webhook_id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", channel.Id).Scan(&discord_webhook_id)
 
-	var st *discordgo.Webhook
+	var webhook *discordgo.Webhook = nil
 	var err error
+
+	// If there is a webhook in the db, assign it.
 	if discord_webhook_id != "" {
-		st, err = discord.Webhook(discord_webhook_id)
+		webhook, err = discord.Webhook(discord_webhook_id)
 		var restErr *discordgo.RESTError
 		if err != nil && !(errors.As(err, &restErr) && restErr.Message != nil && restErr.Message.Code == discordgo.ErrCodeUnknownWebhook) {
 			log.Printf("could not fetch webhook %s: %s", discord_webhook_id, err)
@@ -34,14 +35,14 @@ func SendMessage(ev *types.Message, db *sql.DB, discord *discordgo.Session) {
 	}
 
 	// Only create a new webhook if none is stored or the stored one no longer exists
-	if st == nil {
-		st, err = discord.WebhookCreate(channel.Id, "mtd", "")
+	if webhook == nil {
+		webhook, err = discord.WebhookCreate(channel.Id, "mtd", "")
 		if err != nil {
 			log.Printf("could not create webhook in channel %s: %s", channel.Id, err)
 			return
 		}
 
-		_, err = db.Exec("UPDATE bridges SET discord_webhook_id = $1 WHERE discord_channel_id = $2", st.ID, channel.Id)
+		_, err = db.Exec("UPDATE bridges SET discord_webhook_id = $1 WHERE discord_channel_id = $2", webhook.ID, channel.Id)
 		if err != nil {
 			log.Printf("could not save webhook id: %s", err)
 		}
@@ -65,7 +66,7 @@ func SendMessage(ev *types.Message, db *sql.DB, discord *discordgo.Session) {
 		ev.Content = fmt.Sprintf("> **%s** \n> %s \n%s", ev.Reply.FallbackSender, ev.Reply.FallbackContent, ev.Content)
 	}
 
-	event, err := discord.WebhookExecute(st.ID, st.Token, true, &discordgo.WebhookParams{
+	event, err := discord.WebhookExecute(webhook.ID, webhook.Token, true, &discordgo.WebhookParams{
 		Content:   ev.Content,
 		Username:  from.Username,
 		AvatarURL: from.ProfileIconURL,
@@ -75,7 +76,7 @@ func SendMessage(ev *types.Message, db *sql.DB, discord *discordgo.Session) {
 		},
 	})
 	if err != nil {
-		log.Printf("could not execute webhook %s: %s", st.ID, err)
+		log.Printf("could not execute webhook %s: %s", webhook.ID, err)
 		return
 	}
 

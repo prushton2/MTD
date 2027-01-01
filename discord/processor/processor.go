@@ -7,17 +7,12 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"strings"
 
 	"github.com/bwmarrin/discordgo"
 	"prushton.com/mtd/types"
 )
 
 func ProcessCreate(m *discordgo.MessageCreate, s *discordgo.Session, db *sql.DB) types.AgnosticEvent {
-	if strings.HasPrefix(m.Content, "!mtd") {
-		return commandCreate(m, s)
-	}
-
 	var bridge_id string
 	err := db.QueryRow("SELECT id FROM bridges WHERE discord_channel_id = $1 AND approved = 1", m.ChannelID).Scan(&bridge_id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -36,13 +31,13 @@ func messageCreate(m *discordgo.MessageCreate) types.Message {
 
 		resp, err := http.Get(attachment.URL)
 		if err != nil {
-			log.Printf("download attachment %s: %v", attachment.URL, err)
+			log.Printf("error downloading attachment %s: %v", attachment.URL, err)
 			continue
 		}
 		data, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		if err != nil || resp.StatusCode != http.StatusOK {
-			log.Printf("download attachment %s: status %s, err %v", attachment.URL, resp.Status, err)
+			log.Printf("error downloading attachment %s: status %s, err %v", attachment.URL, resp.Status, err)
 			continue
 		}
 
@@ -75,24 +70,6 @@ func messageCreate(m *discordgo.MessageCreate) types.Message {
 		Content:     m.Content,
 		Reply:       reply,
 		Attachments: attachments,
-		Channel: types.DiscordChannel{
-			Id: m.ChannelID,
-		},
-	}
-}
-
-func commandCreate(m *discordgo.MessageCreate, s *discordgo.Session) types.Command {
-	perms, err := s.UserChannelPermissions(m.Author.ID, m.ChannelID)
-	isAdmin := err == nil && perms&discordgo.PermissionAdministrator != 0
-
-	return types.Command{
-		From: types.DiscordUser{
-			Username:       m.Author.Username,
-			ProfileIconURL: m.Author.AvatarURL("256"),
-			Id:             m.Author.ID,
-			IsAdmin:        isAdmin,
-		},
-		Args: strings.Split(m.Content, " "),
 		Channel: types.DiscordChannel{
 			Id: m.ChannelID,
 		},
