@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS message_registry (
 	matrix_message_id TEXT,
 	discord_message_id TEXT,
 	bridge_id TEXT
-);`)
+) STRICT;`)
 	case "postgres":
 		db, err = sql.Open("postgres",
 			fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable connect_timeout=5",
